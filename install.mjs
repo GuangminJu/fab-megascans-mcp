@@ -143,13 +143,13 @@ function verifyMcpServer(serverPath) {
 }
 
 function copyRuntimeBundle(targetDir) {
-  rmSync(targetDir, { recursive: true, force: true });
+  // Overwrite files in place without removing targetDir so upgrades succeed on Windows even if a host holds cwd open.
   mkdirSync(targetDir, { recursive: true });
   for (const rel of runtimeFiles) {
     const src = join(repoRoot, rel);
     const dst = join(targetDir, rel);
     mkdirSync(dirname(dst), { recursive: true });
-    cpSync(src, dst);
+    cpSync(src, dst, { force: true });
   }
 }
 
