@@ -1,0 +1,20 @@
+{
+  "name": "fab-megascans-mcp",
+  "version": "0.1.0",
+  "description": "Search, visually inspect thumbnails, and download free or already-owned Quixel Megascans and Fab.com 3D assets using your own Chrome/Edge login session.",
+  "author": {
+    "name": "Mellos"
+  },
+  "homepage": "https://github.com/GuangminJu/fab-megascans-mcp",
+  "repository": "https://github.com/GuangminJu/fab-megascans-mcp",
+  "license": "MIT",
+  "keywords": [
+    "fab",
+    "quixel",
+    "megascans",
+    "3d-models",
+    "gltf",
+    "fbx",
+    "mcp"
+  ]
+}

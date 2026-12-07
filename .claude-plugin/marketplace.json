@@ -1,0 +1,27 @@
+{
+  "name": "fab-megascans-mcp",
+  "owner": {
+    "name": "Mellos"
+  },
+  "description": "Marketplace for the Fab & Quixel Megascans MCP plugin",
+  "plugins": [
+    {
+      "name": "fab-megascans-mcp",
+      "source": "./",
+      "description": "Search, inspect thumbnails, and download free or owned Quixel Megascans and Fab.com 3D assets via your own browser session.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Mellos"
+      },
+      "tags": [
+        "fab",
+        "quixel",
+        "megascans",
+        "3d-models",
+        "gltf",
+        "fbx",
+        "mcp"
+      ]
+    }
+  ]
+}

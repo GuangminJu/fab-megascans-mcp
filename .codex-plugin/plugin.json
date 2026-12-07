@@ -1,0 +1,39 @@
+{
+  "name": "fab-megascans-mcp",
+  "version": "0.1.0",
+  "description": "Search, inspect thumbnails, and download free or already-owned Quixel Megascans and Fab.com 3D assets via your own browser session.",
+  "author": {
+    "name": "Mellos"
+  },
+  "homepage": "https://github.com/GuangminJu/fab-megascans-mcp",
+  "repository": "https://github.com/GuangminJu/fab-megascans-mcp",
+  "license": "MIT",
+  "keywords": [
+    "fab",
+    "quixel",
+    "megascans",
+    "3d-models",
+    "gltf",
+    "fbx",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Fab & Quixel Megascans",
+    "shortDescription": "One-time browser login to search and download Megascans & Fab 3D assets",
+    "longDescription": "Gives AI coding agents six MCP tools to search Quixel Megascans and Fab.com, download preview thumbnails for visual selection, and fetch free or owned glTF/FBX/USD 3D models into a shared local cache using your own Chrome/Edge login session.",
+    "developerName": "Mellos",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://github.com/GuangminJu/fab-megascans-mcp",
+    "defaultPrompt": [
+      "Sign in to Fab.com so you can fetch Quixel Megascans 3D models.",
+      "Search Quixel Megascans for free architectural 3D models and download the best match as glTF."
+    ],
+    "brandColor": "#2BB673"
+  }
+}

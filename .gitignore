@@ -1,0 +1,8 @@
+node_modules/
+.tsc-out/
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*

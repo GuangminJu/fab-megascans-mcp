@@ -1,0 +1,18 @@
+{
+  "name": "fab-megascans-mcp",
+  "displayName": "Fab & Quixel Megascans",
+  "version": "0.1.0",
+  "description": "Search, visually inspect thumbnails, and download free or already-owned Quixel Megascans and Fab.com 3D assets using your own browser session.",
+  "author": {
+    "name": "Mellos",
+    "url": "https://github.com/GuangminJu"
+  },
+  "homepage": "https://github.com/GuangminJu/fab-megascans-mcp",
+  "repository": "https://github.com/GuangminJu/fab-megascans-mcp",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Sign in to Fab.com so you can fetch Quixel Megascans models",
+    "Search Quixel Megascans for free 3D concrete building ruins and show thumbnails",
+    "Download the selected Megascans asset in glTF medium quality to ./assets"
+  ]
+}

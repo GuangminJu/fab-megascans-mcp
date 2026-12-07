@@ -1,0 +1,10 @@
+# Changelog
+
+## 0.1.0 — 2026-12-07
+
+- Initial cross-platform release for **Claude Code**, **OpenAI Codex / ChatGPT**, and **Antigravity (AGY)**.
+- Prebuilt zero-dependency single-file MCP server (`dist/server.mjs`) and CLI (`dist/cli.mjs`).
+- Six MCP tools: `fab_auth_status`, `fab_login`, `fab_search`, `fab_inspect`, `fab_download`, and `fab_cache_list`.
+- Bundled 1-click Chrome/Edge companion extension (`extension/`) syncing only `fab.com` session cookies over `127.0.0.1`.
+- Transactional local shared cache with SHA-256 verification, Zip-Slip protection, and `asset-manifest.json`.
+- Strict safety guardrails: blocks unowned paid assets and never bypasses Cloudflare or login verification.
