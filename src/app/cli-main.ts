@@ -1,13 +1,19 @@
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseConfig } from '../core/config-parser.js';
 import { assertNever } from '../domain/result.js';
 import { FabGateway } from '../infra/fab-gateway.js';
+import { registerNativeMessagingHost } from '../infra/native-host-installer.js';
 import { AssetService, formatAppError } from './asset-service.js';
 
 const USAGE = `fab-megascans — Quixel Megascans & Fab.com asset fetcher
 
 Commands:
   status                                  Check Fab.com browser login status
+  register-extension [--native-host <js>] Register Chrome/Edge Native Messaging host so the extension
+                                          can sync anytime with 1 click (no fab_login needed)
   login [options]                         Save Fab.com login session locally
     --extension                           Wait for 1 click in the bundled Chrome/Edge extension (default)
     --from-browser                        Sync ONLY fab.com cookies via chrome://inspect/#remote-debugging
@@ -106,6 +112,28 @@ async function main(): Promise<void> {
   const { positional, flags } = parseFlags(rest);
 
   try {
+    if (command === 'register-extension') {
+      const explicitHost = flagOne(flags, 'native-host');
+      const nativeHostPath =
+        explicitHost ?? join(dirname(fileURLToPath(import.meta.url)), 'native-host.mjs');
+      if (!existsSync(nativeHostPath)) {
+        process.stderr.write(`Native host script not found: ${nativeHostPath}. Run npm run build first.\n`);
+        process.exitCode = 1;
+        return;
+      }
+      const res = registerNativeMessagingHost({
+        dataDir: parsedConfig.value.dataDir.toString(),
+        nativeHostScriptPath: nativeHostPath,
+      });
+      if (!res.ok) {
+        process.stderr.write(`${JSON.stringify({ ok: false, error: formatAppError(res.error) }, null, 2)}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      process.stdout.write(`${JSON.stringify({ ok: true, ...res.value }, null, 2)}\n`);
+      return;
+    }
+
     if (command === 'status') {
       const res = await service.authStatus();
       if (!res.ok) {

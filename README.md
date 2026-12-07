@@ -86,20 +86,21 @@ Clone the repository and add this to your MCP config:
 }
 ```
 
-### One-Time Login (1-Click Companion Browser Extension)
+### One-Time Login (1-Click Direct Extension Sync — No `fab_login` Needed)
 
-No need to re-enter your Epic Games password or fight fresh-profile login CAPTCHAs — reuse the `fab.com` session you are already logged into:
+No need to re-enter your Epic Games password, fight fresh-profile CAPTCHAs, or run a command before clicking — the plugin automatically registers a Chrome/Edge Native Messaging host pointing to `dist/native-host.mjs` (zero background daemon, zero open ports):
 
 1. **Install the tiny bundled extension once** (Chrome / Edge / Brave / Arc):
    - Open `chrome://extensions` (or `edge://extensions`)
    - Enable **Developer mode** → click **Load unpacked** → select the [`extension/`](extension/) folder in this repo.
-   - *(Zero background workers, zero content scripts — only `cookies` permission for `fab.com` + `127.0.0.1`.)*
-2. **Sync in 1 click**:
-   - Ask your AI agent to run `fab_login` (or run `node dist/cli.mjs login`).
+   - *(Zero background workers, zero content scripts — only `cookies` + `nativeMessaging` for `fab.com`.)*
+2. **Click 1 button anytime**:
    - Click the **Fab & Megascans MCP Connect** toolbar icon → click **Sync Fab Session**.
-3. Done! Your `fab.com` session is verified and stored in an isolated local profile so future AI searches and downloads run silently in the background.
+   - Chrome/Edge launches `dist/native-host.mjs` directly, syncs ONLY your `fab.com` cookies, verifies your session, and exits cleanly.
+3. Done! Your session persists in an isolated local profile for weeks across Claude Code, Codex, and Antigravity. If it ever expires later, just click the extension button once again.
 
 > **Alternative methods (no extension needed)**:
+> - `node dist/cli.mjs register-extension` (manually re-register the Native Messaging host)
 > - `node dist/cli.mjs login --from-browser` (uses Chrome/Edge `chrome://inspect/#remote-debugging`)
 > - `node dist/cli.mjs import-session` (paste a `fab.com` `Copy as cURL` or `Cookie:` header via stdin from any browser)
 > - `node dist/cli.mjs login --browser-window` (standalone clean Chrome/Edge login window)

@@ -2,9 +2,11 @@
   "manifest_version": 3,
   "name": "Fab & Megascans MCP Connect",
   "version": "0.1.0",
-  "description": "One-click sync of your fab.com login session to the local fab-megascans-mcp plugin. Only accesses fab.com cookies.",
+  "description": "One-click sync of your fab.com login session directly to the local fab-megascans-mcp plugin. Only accesses fab.com cookies.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsPEb7wBMcI5SWt6OST2cMVPlZeKEpfaz1xZ8hJDcCVoVYtXcKveNR7/lCJr1Z2wPfJy/HscDzqNybYfPmE5wYGz62yMcgXN5H82gl+daGPN3iBTAfJb+hpGakaJ2ctTHiHnLJ+0Wx7dT0pUygForKNA9K+s33AtNFrcsIgtOutThIqGOr7BSNMDIwXZ4hvjDiV8p3KwP93kiKECASUOdzRL1Ng4iJUYTp9uV18PKhKcuYnpbWOPKw4heQQTtG0aV6I3SDtaMQHDJpam1FZBs3k2V1GgfJWWTjW4hRTruDUsQq4S//ywjI3zsfZShEltc7PCSSMeI1u9OyNyWp//KiwIDAQAB",
   "permissions": [
-    "cookies"
+    "cookies",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "https://*.fab.com/*",

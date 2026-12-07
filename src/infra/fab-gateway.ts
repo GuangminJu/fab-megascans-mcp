@@ -266,6 +266,10 @@ export class FabGateway {
     });
   }
 
+  async installSyncedCookies(jar: SecretFabCookieJar): Promise<Result<AuthState, FabError>> {
+    return this.#serialize(() => this.#installCookiesAndVerifyUnlocked(jar));
+  }
+
   async waitForExtensionSync(options: {
     readonly timeoutMs?: number;
     readonly onListening?: (port: number) => void;

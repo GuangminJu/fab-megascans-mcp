@@ -4291,34 +4291,34 @@ var require_yauzl = __commonJS({
     exports.LocalFileHeader = LocalFileHeader;
     exports.RandomAccessReader = RandomAccessReader;
     function openPromise(path, options2) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         open(path, { ...options2, lazyEntries: true }, function(err2, zipfile) {
           if (err2) return reject(err2);
-          resolve3(zipfile);
+          resolve4(zipfile);
         });
       });
     }
     function fromFdPromise(fd, options2) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         fromFd(fd, { ...options2, lazyEntries: true }, function(err2, zipfile) {
           if (err2) return reject(err2);
-          resolve3(zipfile);
+          resolve4(zipfile);
         });
       });
     }
     function fromBufferPromise(buffer, options2) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         fromBuffer(buffer, { ...options2, lazyEntries: true }, function(err2, zipfile) {
           if (err2) return reject(err2);
-          resolve3(zipfile);
+          resolve4(zipfile);
         });
       });
     }
     function fromRandomAccessReaderPromise(reader, totalSize, options2) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         fromRandomAccessReader(reader, totalSize, { ...options2, lazyEntries: true }, function(err2, zipfile) {
           if (err2) return reject(err2);
-          resolve3(zipfile);
+          resolve4(zipfile);
         });
       });
     }
@@ -4602,15 +4602,15 @@ var require_yauzl = __commonJS({
         if (self.autoClose) self.close();
       }
       function onEntry(entry) {
-        let { resolve: resolve3 } = pendingResolveReject;
+        let { resolve: resolve4 } = pendingResolveReject;
         pendingResolveReject = null;
-        resolve3({ value: entry });
+        resolve4({ value: entry });
       }
       function onEnd() {
-        let { resolve: resolve3 } = pendingResolveReject;
+        let { resolve: resolve4 } = pendingResolveReject;
         pendingResolveReject = null;
         cleanup();
-        resolve3({ done: true });
+        resolve4({ done: true });
       }
       function onError(err2) {
         let { reject } = pendingResolveReject;
@@ -4623,9 +4623,9 @@ var require_yauzl = __commonJS({
           return this;
         },
         next() {
-          const promise = new Promise((resolve3, reject) => {
+          const promise = new Promise((resolve4, reject) => {
             if (pendingResolveReject != null) throw new Error("next() called before previous Promise was resolved.");
-            pendingResolveReject = { resolve: resolve3, reject };
+            pendingResolveReject = { resolve: resolve4, reject };
           });
           self.readEntry();
           return promise;
@@ -4814,26 +4814,26 @@ var require_yauzl = __commonJS({
       });
     };
     ZipFile.prototype.openReadStreamPromise = function(entry, options2) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         this.openReadStream(entry, options2, function(err2, readStream) {
           if (err2) return reject(err2);
-          resolve3(readStream);
+          resolve4(readStream);
         });
       });
     };
     ZipFile.prototype.openReadStreamLowLevelPromise = function(fileDataStart, compressedSize, relativeStart, relativeEnd, decompress, uncompressedSize) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         this.openReadStream(fileDataStart, compressedSize, relativeStart, relativeEnd, decompress, uncompressedSize, function(err2, readStream) {
           if (err2) return reject(err2);
-          resolve3(readStream);
+          resolve4(readStream);
         });
       });
     };
     ZipFile.prototype.readLocalFileHeaderPromise = function(entry, options2) {
-      return new Promise((resolve3, reject) => {
+      return new Promise((resolve4, reject) => {
         this.readLocalFileHeader(entry, options2, function(err2, localFileHeader) {
           if (err2) return reject(err2);
-          resolve3(localFileHeader);
+          resolve4(localFileHeader);
         });
       });
     };
@@ -5122,7 +5122,10 @@ var require_yauzl = __commonJS({
 });
 
 // src/app/cli-main.ts
-import { homedir as homedir2 } from "node:os";
+import { existsSync as existsSync4 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { dirname as dirname4, join as join8 } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // src/core/config-parser.ts
 import { join } from "node:path";
@@ -6171,13 +6174,13 @@ async function launchCleanBrowserUntilClosed(options2) {
       windowsHide: false
     }
   );
-  return new Promise((resolve3) => {
+  return new Promise((resolve4) => {
     const timer = setTimeout(() => {
       try {
         child.kill();
       } catch {
       }
-      resolve3(
+      resolve4(
         err({
           kind: "browser_timeout",
           message: `Timed out waiting for login browser window to close after ${Math.round(options2.timeoutMs / 1e3)}s.`
@@ -6186,7 +6189,7 @@ async function launchCleanBrowserUntilClosed(options2) {
     }, options2.timeoutMs);
     child.once("error", (error) => {
       clearTimeout(timer);
-      resolve3(
+      resolve4(
         err({
           kind: "browser_unavailable",
           message: `Failed to launch browser for login: ${error.message}`
@@ -6195,7 +6198,7 @@ async function launchCleanBrowserUntilClosed(options2) {
     });
     child.once("exit", () => {
       clearTimeout(timer);
-      resolve3(ok(void 0));
+      resolve4(ok(void 0));
     });
   });
 }
@@ -6248,7 +6251,7 @@ var RawCdpConnection = class _RawCdpConnection {
     });
   }
   static connect(wsUrl, timeoutMs) {
-    return new Promise((resolve3, reject) => {
+    return new Promise((resolve4, reject) => {
       const ws = new wrapper_default(wsUrl);
       const timer = setTimeout(() => {
         ws.terminate();
@@ -6256,7 +6259,7 @@ var RawCdpConnection = class _RawCdpConnection {
       }, timeoutMs);
       ws.once("open", () => {
         clearTimeout(timer);
-        resolve3(new _RawCdpConnection(ws));
+        resolve4(new _RawCdpConnection(ws));
       });
       ws.once("error", (error) => {
         clearTimeout(timer);
@@ -6272,13 +6275,13 @@ var RawCdpConnection = class _RawCdpConnection {
       return Promise.reject(new Error("Browser DevTools socket is closed"));
     }
     const id = this.#nextId++;
-    return new Promise((resolve3, reject) => {
+    return new Promise((resolve4, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(id);
         reject(new Error(`CDP call "${method}" timed out after ${timeoutMs}ms`));
       }, timeoutMs);
       this.#pending.set(id, {
-        resolve: (value) => resolve3(value),
+        resolve: (value) => resolve4(value),
         reject,
         timer
       });
@@ -6288,11 +6291,11 @@ var RawCdpConnection = class _RawCdpConnection {
     });
   }
   waitForEvent(eventName, predicate, timeoutMs) {
-    return new Promise((resolve3, reject) => {
+    return new Promise((resolve4, reject) => {
       const listener = (params) => {
         if (!predicate(params)) return;
         cleanup();
-        resolve3(params);
+        resolve4(params);
       };
       const timer = setTimeout(() => {
         cleanup();
@@ -6318,7 +6321,7 @@ var RawCdpConnection = class _RawCdpConnection {
   }
 };
 function waitForDevToolsEndpoint(child, timeoutMs) {
-  return new Promise((resolve3, reject) => {
+  return new Promise((resolve4, reject) => {
     let stderrBuffer = "";
     const timer = setTimeout(() => {
       cleanup();
@@ -6329,7 +6332,7 @@ function waitForDevToolsEndpoint(child, timeoutMs) {
       const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderrBuffer);
       if (match?.[1]) {
         cleanup();
-        resolve3(match[1]);
+        resolve4(match[1]);
       }
     };
     const onExit = (code, signal) => {
@@ -6597,17 +6600,17 @@ var CdpBrowserSession = class _CdpBrowserSession {
       this.#conn.close();
     }
     if (!this.#exited) {
-      await new Promise((resolve3) => {
+      await new Promise((resolve4) => {
         const timer = setTimeout(() => {
           try {
             this.#child.kill();
           } catch {
           }
-          resolve3();
+          resolve4();
         }, 2e3);
         this.#child.once("exit", () => {
           clearTimeout(timer);
-          resolve3();
+          resolve4();
         });
       });
     }
@@ -6778,7 +6781,7 @@ function writeJson(res, status, origin, body) {
   res.end(JSON.stringify(body));
 }
 async function readBodyLimited(req) {
-  return new Promise((resolve3) => {
+  return new Promise((resolve4) => {
     const chunks = [];
     let total = 0;
     let settled = false;
@@ -6787,7 +6790,7 @@ async function readBodyLimited(req) {
       total += chunk.length;
       if (total > MAX_BODY_BYTES) {
         settled = true;
-        resolve3(err({ kind: "parse_error", endpoint: "/sync-fab-session", message: "Sync payload too large." }));
+        resolve4(err({ kind: "parse_error", endpoint: "/sync-fab-session", message: "Sync payload too large." }));
         req.destroy();
         return;
       }
@@ -6796,26 +6799,26 @@ async function readBodyLimited(req) {
     req.on("end", () => {
       if (settled) return;
       settled = true;
-      resolve3(ok(Buffer.concat(chunks).toString("utf8")));
+      resolve4(ok(Buffer.concat(chunks).toString("utf8")));
     });
     req.on("error", (error) => {
       if (settled) return;
       settled = true;
-      resolve3(err({ kind: "network_error", message: `Failed reading sync request: ${error.message}` }));
+      resolve4(err({ kind: "network_error", message: `Failed reading sync request: ${error.message}` }));
     });
   });
 }
 async function bindFirstFreePort(server, ports) {
   for (const port of ports) {
-    const bound = await new Promise((resolve3) => {
+    const bound = await new Promise((resolve4) => {
       const onError = () => {
         server.off("listening", onListening);
-        resolve3(void 0);
+        resolve4(void 0);
       };
       const onListening = () => {
         server.off("error", onError);
         const addr = server.address();
-        resolve3(typeof addr === "object" && addr ? addr.port : port);
+        resolve4(typeof addr === "object" && addr ? addr.port : port);
       };
       server.once("error", onError);
       server.once("listening", onListening);
@@ -6833,8 +6836,8 @@ async function waitForExtensionPairing(options2) {
   let resolved = false;
   let finishPromise;
   const done = new Promise(
-    (resolve3) => {
-      finishPromise = resolve3;
+    (resolve4) => {
+      finishPromise = resolve4;
     }
   );
   let boundPort = 0;
@@ -6923,8 +6926,8 @@ async function waitForExtensionPairing(options2) {
     return await done;
   } finally {
     clearTimeout(timer);
-    await new Promise((resolve3) => {
-      server.close(() => resolve3());
+    await new Promise((resolve4) => {
+      server.close(() => resolve4());
     });
   }
 }
@@ -6932,7 +6935,7 @@ async function waitForExtensionPairing(options2) {
 // src/infra/fab-gateway.ts
 var DEFAULT_IDLE_CLOSE_MS = 9e4;
 function defaultSleep(ms) {
-  return new Promise((resolve3) => setTimeout(resolve3, ms));
+  return new Promise((resolve4) => setTimeout(resolve4, ms));
 }
 function parseJsonBody(endpoint, bodyText) {
   try {
@@ -7106,6 +7109,9 @@ var FabGateway = class {
       kind: "auth_required",
       message: "Synced fab.com cookies, but Fab.com still reports the session as unauthenticated. Make sure you are signed in on https://www.fab.com/ in your browser."
     });
+  }
+  async installSyncedCookies(jar) {
+    return this.#serialize(() => this.#installCookiesAndVerifyUnlocked(jar));
   }
   async waitForExtensionSync(options2 = {}) {
     return this.#serialize(async () => {
@@ -7338,12 +7344,150 @@ var FabGateway = class {
   }
 };
 
+// src/infra/native-host-installer.ts
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync as mkdirSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join4, resolve as resolve2 } from "node:path";
+
+// src/core/native-messaging.ts
+var NATIVE_HOST_NAME = "io.github.guangminju.fab_megascans_mcp";
+var EXTENSION_ID = "pekjobjnmoenbmjgoiocdobkfnlejoca";
+var EXTENSION_ORIGIN = `chrome-extension://${EXTENSION_ID}/`;
+var MAX_NATIVE_MESSAGE_BYTES = 1024 * 1024;
+function buildNativeHostManifest(executablePath, extraAllowedOrigins = []) {
+  const origins = [EXTENSION_ORIGIN];
+  for (const extra of extraAllowedOrigins) {
+    const trimmed = extra.trim();
+    if (trimmed.startsWith("chrome-extension://") && trimmed.endsWith("/") && !origins.includes(trimmed)) {
+      origins.push(trimmed);
+    }
+  }
+  return {
+    name: NATIVE_HOST_NAME,
+    description: "Native messaging host for Fab & Quixel Megascans MCP 1-click session sync.",
+    path: executablePath,
+    type: "stdio",
+    allowed_origins: origins
+  };
+}
+
+// src/infra/native-host-installer.ts
+function unixManifestDirectories(platform, home, env) {
+  if (platform === "darwin") {
+    const base = join4(home, "Library", "Application Support");
+    return [
+      join4(base, "Google", "Chrome", "NativeMessagingHosts"),
+      join4(base, "Microsoft Edge", "NativeMessagingHosts"),
+      join4(base, "BraveSoftware", "Brave-Browser", "NativeMessagingHosts"),
+      join4(base, "Chromium", "NativeMessagingHosts")
+    ];
+  }
+  const cfg = env.XDG_CONFIG_HOME ?? join4(home, ".config");
+  return [
+    join4(cfg, "google-chrome", "NativeMessagingHosts"),
+    join4(cfg, "microsoft-edge", "NativeMessagingHosts"),
+    join4(cfg, "BraveSoftware", "Brave-Browser", "NativeMessagingHosts"),
+    join4(cfg, "chromium", "NativeMessagingHosts")
+  ];
+}
+function registerNativeMessagingHost(options2) {
+  const platform = options2.platform ?? process.platform;
+  const home = options2.home ?? homedir2();
+  const env = options2.env ?? process.env;
+  const nodePath = resolve2(options2.nodeExecutable ?? process.execPath);
+  const scriptPath = resolve2(options2.nativeHostScriptPath);
+  const hostDir = join4(resolve2(options2.dataDir), "native-host");
+  try {
+    mkdirSync3(hostDir, { recursive: true });
+  } catch (error) {
+    return err({
+      kind: "io_error",
+      message: `Failed creating native-host directory ${hostDir}: ${error instanceof Error ? error.message : String(error)}`
+    });
+  }
+  if (platform === "win32") {
+    const wrapperPath2 = join4(hostDir, "fab-megascans-native-host.cmd");
+    const manifestPath = join4(hostDir, `${NATIVE_HOST_NAME}.json`);
+    const manifest2 = buildNativeHostManifest(wrapperPath2, options2.extraAllowedOrigins);
+    try {
+      writeFileSync2(wrapperPath2, `@echo off\r
+"${nodePath}" "${scriptPath}"\r
+`, "utf8");
+      writeFileSync2(manifestPath, `${JSON.stringify(manifest2, null, 2)}
+`, "utf8");
+    } catch (error) {
+      return err({
+        kind: "io_error",
+        message: `Failed writing Windows native host files: ${error instanceof Error ? error.message : String(error)}`
+      });
+    }
+    const keys = [
+      `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${NATIVE_HOST_NAME}`,
+      `HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\${NATIVE_HOST_NAME}`,
+      `HKCU\\Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\${NATIVE_HOST_NAME}`
+    ];
+    const registeredKeys = [];
+    for (const key of keys) {
+      const res = spawnSync("reg", ["add", key, "/ve", "/t", "REG_SZ", "/d", manifestPath, "/f"], {
+        encoding: "utf8",
+        windowsHide: true
+      });
+      if (res.status === 0) {
+        registeredKeys.push(key);
+      }
+    }
+    if (registeredKeys.length === 0) {
+      return err({
+        kind: "io_error",
+        message: "Failed registering Native Messaging host keys in Windows HKCU registry."
+      });
+    }
+    return ok({
+      hostName: NATIVE_HOST_NAME,
+      wrapperPath: wrapperPath2,
+      manifestPaths: [manifestPath],
+      registryKeys: registeredKeys
+    });
+  }
+  const wrapperPath = join4(hostDir, "fab-megascans-native-host.sh");
+  const manifest = buildNativeHostManifest(wrapperPath, options2.extraAllowedOrigins);
+  const manifestJson = `${JSON.stringify(manifest, null, 2)}
+`;
+  try {
+    const escapedNode = nodePath.replace(/'/g, `'\\''`);
+    const escapedScript = scriptPath.replace(/'/g, `'\\''`);
+    writeFileSync2(wrapperPath, `#!/usr/bin/env sh
+exec '${escapedNode}' '${escapedScript}'
+`, "utf8");
+    chmodSync(wrapperPath, 493);
+    const manifestPaths = [];
+    for (const dir of unixManifestDirectories(platform, home, env)) {
+      mkdirSync3(dir, { recursive: true });
+      const target = join4(dir, `${NATIVE_HOST_NAME}.json`);
+      writeFileSync2(target, manifestJson, "utf8");
+      manifestPaths.push(target);
+    }
+    return ok({
+      hostName: NATIVE_HOST_NAME,
+      wrapperPath,
+      manifestPaths,
+      registryKeys: []
+    });
+  } catch (error) {
+    return err({
+      kind: "io_error",
+      message: `Failed writing Native Messaging host files: ${error instanceof Error ? error.message : String(error)}`
+    });
+  }
+}
+
 // src/app/asset-service.ts
 import { rmSync as rmSync3 } from "node:fs";
-import { extname, join as join6 } from "node:path";
+import { extname, join as join7 } from "node:path";
 
 // src/core/asset-selector.ts
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 function freeLicenseRank(slug, label) {
   const lower = `${slug} ${label}`.toLowerCase();
   if (lower.includes("uefn")) return 99;
@@ -7458,7 +7602,7 @@ function sanitizeSegment(raw) {
 }
 function buildCacheSlotDir(cacheDir, uid, formatCode, tier, fileUid) {
   const suffix = fileUid ? `_${sanitizeSegment(fileUid).slice(0, 8)}` : "";
-  return join4(
+  return join5(
     cacheDir,
     "assets",
     sanitizeSegment(uid),
@@ -7483,8 +7627,8 @@ function filterCachedAssets(records, filter) {
 // src/infra/archive-downloader.ts
 var import_yauzl = __toESM(require_yauzl(), 1);
 import { createHash } from "node:crypto";
-import { createWriteStream, mkdirSync as mkdirSync3, openSync, readSync, closeSync, renameSync as renameSync2, rmSync } from "node:fs";
-import { dirname as dirname2, relative, resolve as resolve2, sep } from "node:path";
+import { createWriteStream, mkdirSync as mkdirSync4, openSync, readSync, closeSync, renameSync as renameSync2, rmSync } from "node:fs";
+import { dirname as dirname2, relative, resolve as resolve3, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 function parseContentDispositionFilename(header) {
@@ -7517,8 +7661,8 @@ function resolveSafeZipEntryPath(rootDir, entryFileName) {
       message: `Refused unsafe archive entry path: ${entryFileName}`
     });
   }
-  const normalizedRoot = resolve2(rootDir);
-  const resolvedEntry = resolve2(normalizedRoot, entryFileName);
+  const normalizedRoot = resolve3(rootDir);
+  const resolvedEntry = resolve3(normalizedRoot, entryFileName);
   if (resolvedEntry !== normalizedRoot && !resolvedEntry.startsWith(normalizedRoot + sep)) {
     return err({
       kind: "io_error",
@@ -7529,7 +7673,7 @@ function resolveSafeZipEntryPath(rootDir, entryFileName) {
 }
 var DefaultArchiveDownloader = class {
   async download(url, destPath, timeoutMs) {
-    mkdirSync3(dirname2(destPath), { recursive: true });
+    mkdirSync4(dirname2(destPath), { recursive: true });
     const partPath = `${destPath}.part-${process.pid}-${Date.now()}`;
     try {
       const response = await fetch(url.toRequestUrl(), {
@@ -7584,7 +7728,7 @@ var DefaultArchiveDownloader = class {
         message: `Failed to inspect downloaded archive header: ${error instanceof Error ? error.message : String(error)}`
       });
     }
-    mkdirSync3(extractDir, { recursive: true });
+    mkdirSync4(extractDir, { recursive: true });
     const extracted = [];
     return new Promise((resolvePromise) => {
       import_yauzl.default.open(archivePath, { lazyEntries: true }, (openErr, zipFile) => {
@@ -7619,7 +7763,7 @@ var DefaultArchiveDownloader = class {
           }
           if (/\/$/.test(entry.fileName)) {
             try {
-              mkdirSync3(safePath.value, { recursive: true });
+              mkdirSync4(safePath.value, { recursive: true });
               zipFile.readEntry();
             } catch (dirErr) {
               fail({
@@ -7638,7 +7782,7 @@ var DefaultArchiveDownloader = class {
               return;
             }
             try {
-              mkdirSync3(dirname2(safePath.value), { recursive: true });
+              mkdirSync4(dirname2(safePath.value), { recursive: true });
               const writeStream = createWriteStream(safePath.value);
               readStream.on("error", (e) => fail({ kind: "io_error", message: e.message }));
               writeStream.on("error", (e) => fail({ kind: "io_error", message: e.message }));
@@ -7670,19 +7814,19 @@ var DefaultArchiveDownloader = class {
 import {
   cpSync,
   existsSync as existsSync3,
-  mkdirSync as mkdirSync4,
+  mkdirSync as mkdirSync5,
   readFileSync as readFileSync2,
   renameSync as renameSync3,
   rmSync as rmSync2,
-  writeFileSync as writeFileSync2
+  writeFileSync as writeFileSync3
 } from "node:fs";
-import { dirname as dirname3, join as join5 } from "node:path";
+import { dirname as dirname3, join as join6 } from "node:path";
 var CacheStore = class {
   #cacheDir;
   #indexPath;
   constructor(cacheDir) {
     this.#cacheDir = cacheDir;
-    this.#indexPath = join5(cacheDir, "index.json");
+    this.#indexPath = join6(cacheDir, "index.json");
   }
   #readIndex() {
     if (!existsSync3(this.#indexPath)) {
@@ -7703,10 +7847,10 @@ var CacheStore = class {
   }
   #writeIndexAtomic(records) {
     try {
-      mkdirSync4(dirname3(this.#indexPath), { recursive: true });
+      mkdirSync5(dirname3(this.#indexPath), { recursive: true });
       const payload = { schemaVersion: 1, assets: records };
       const tempPath = `${this.#indexPath}.tmp-${process.pid}-${Date.now()}`;
-      writeFileSync2(tempPath, `${JSON.stringify(payload, null, 2)}
+      writeFileSync3(tempPath, `${JSON.stringify(payload, null, 2)}
 `, "utf8");
       renameSync3(tempPath, this.#indexPath);
       return ok(void 0);
@@ -7718,13 +7862,13 @@ var CacheStore = class {
     }
   }
   createStagingDir(uid) {
-    const dir = join5(
+    const dir = join6(
       this.#cacheDir,
       ".staging",
       `${sanitizeSegment(uid)}-${process.pid}-${Date.now()}`
     );
     try {
-      mkdirSync4(dir, { recursive: true });
+      mkdirSync5(dir, { recursive: true });
       return ok(dir);
     } catch (error) {
       return err({
@@ -7762,10 +7906,10 @@ var CacheStore = class {
     const backupDir = `${finalDir}.old-${process.pid}-${Date.now()}`;
     let movedOld = false;
     try {
-      const manifestPath = join5(stagingDir, "asset-manifest.json");
-      writeFileSync2(manifestPath, `${JSON.stringify(record, null, 2)}
+      const manifestPath = join6(stagingDir, "asset-manifest.json");
+      writeFileSync3(manifestPath, `${JSON.stringify(record, null, 2)}
 `, "utf8");
-      mkdirSync4(dirname3(finalDir), { recursive: true });
+      mkdirSync5(dirname3(finalDir), { recursive: true });
       if (existsSync3(finalDir)) {
         renameSync3(finalDir, backupDir);
         movedOld = true;
@@ -7800,9 +7944,9 @@ var CacheStore = class {
   }
   copyToOutput(record, outputDir) {
     const folderName = `${sanitizeSegment(record.title)}_${sanitizeSegment(record.uid)}`;
-    const targetDir = join5(outputDir, folderName);
+    const targetDir = join6(outputDir, folderName);
     try {
-      mkdirSync4(targetDir, { recursive: true });
+      mkdirSync5(targetDir, { recursive: true });
       cpSync(record.assetDir, targetDir, { recursive: true, force: true });
       return ok(targetDir);
     } catch (error) {
@@ -7829,7 +7973,7 @@ function thumbnailFilePath(thumbnailDir, uid, thumbnailUrl) {
     }
   } catch {
   }
-  return join6(thumbnailDir, `${sanitizeSegment(uid)}${ext}`);
+  return join7(thumbnailDir, `${sanitizeSegment(uid)}${ext}`);
 }
 var AssetService = class {
   #config;
@@ -8064,7 +8208,7 @@ var AssetService = class {
     const stagingDir = staging.value;
     try {
       const safeFileName = sanitizeSegment(chosen.value.fileName);
-      const archiveStagingPath = join6(stagingDir, safeFileName);
+      const archiveStagingPath = join7(stagingDir, safeFileName);
       const downloaded = await this.#downloader.download(
         signedUrl.value,
         archiveStagingPath,
@@ -8074,7 +8218,7 @@ var AssetService = class {
         rmSync3(stagingDir, { recursive: true, force: true });
         return downloaded;
       }
-      const filesDir = join6(stagingDir, "files");
+      const filesDir = join7(stagingDir, "files");
       const extracted = await this.#downloader.extractIfZip(downloaded.value.path, filesDir);
       if (!extracted.ok) {
         rmSync3(stagingDir, { recursive: true, force: true });
@@ -8101,7 +8245,7 @@ var AssetService = class {
         tier: chosen.value.tier,
         fileName: downloaded.value.suggestedFileName ?? chosen.value.fileName,
         assetDir: finalSlotDir,
-        archivePath: keepArchive ? join6(finalSlotDir, safeFileName) : void 0,
+        archivePath: keepArchive ? join7(finalSlotDir, safeFileName) : void 0,
         extractedFiles: wasZip ? extracted.value.map((rel) => `files/${rel}`) : [safeFileName],
         sizeBytes: downloaded.value.sizeBytes,
         sha256: downloaded.value.sha256,
@@ -8234,6 +8378,8 @@ var USAGE = `fab-megascans \u2014 Quixel Megascans & Fab.com asset fetcher
 
 Commands:
   status                                  Check Fab.com browser login status
+  register-extension [--native-host <js>] Register Chrome/Edge Native Messaging host so the extension
+                                          can sync anytime with 1 click (no fab_login needed)
   login [options]                         Save Fab.com login session locally
     --extension                           Wait for 1 click in the bundled Chrome/Edge extension (default)
     --from-browser                        Sync ONLY fab.com cookies via chrome://inspect/#remote-debugging
@@ -8302,7 +8448,7 @@ async function main() {
     process.stdout.write(USAGE);
     return;
   }
-  const parsedConfig = parseConfig(process.env, process.platform, homedir2());
+  const parsedConfig = parseConfig(process.env, process.platform, homedir3());
   if (!parsedConfig.ok) {
     const err2 = parsedConfig.error;
     switch (err2.kind) {
@@ -8326,6 +8472,29 @@ async function main() {
   const service = new AssetService({ config: parsedConfig.value, gateway });
   const { positional, flags } = parseFlags(rest);
   try {
+    if (command === "register-extension") {
+      const explicitHost = flagOne(flags, "native-host");
+      const nativeHostPath = explicitHost ?? join8(dirname4(fileURLToPath(import.meta.url)), "native-host.mjs");
+      if (!existsSync4(nativeHostPath)) {
+        process.stderr.write(`Native host script not found: ${nativeHostPath}. Run npm run build first.
+`);
+        process.exitCode = 1;
+        return;
+      }
+      const res = registerNativeMessagingHost({
+        dataDir: parsedConfig.value.dataDir.toString(),
+        nativeHostScriptPath: nativeHostPath
+      });
+      if (!res.ok) {
+        process.stderr.write(`${JSON.stringify({ ok: false, error: formatAppError(res.error) }, null, 2)}
+`);
+        process.exitCode = 1;
+        return;
+      }
+      process.stdout.write(`${JSON.stringify({ ok: true, ...res.value }, null, 2)}
+`);
+      return;
+    }
     if (command === "status") {
       const res = await service.authStatus();
       if (!res.ok) {

@@ -1,8 +1,12 @@
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { parseConfig } from '../core/config-parser.js';
 import { assertNever } from '../domain/result.js';
 import { FabGateway } from '../infra/fab-gateway.js';
+import { registerNativeMessagingHost } from '../infra/native-host-installer.js';
 import { AssetService } from './asset-service.js';
 import { createFabMcpServer } from './mcp-server.js';
 
@@ -22,6 +26,16 @@ if (!parsedConfig.ok) {
       assertNever(err);
   }
   process.exit(1);
+}
+
+// Auto-register Chrome/Edge Native Messaging host pointing to the sibling dist/native-host.mjs
+// so the companion browser extension can sync anytime without calling fab_login first.
+const siblingNativeHost = join(dirname(fileURLToPath(import.meta.url)), 'native-host.mjs');
+if (existsSync(siblingNativeHost) && process.env.FAB_SKIP_NATIVE_HOST_REGISTER !== '1') {
+  registerNativeMessagingHost({
+    dataDir: parsedConfig.value.dataDir.toString(),
+    nativeHostScriptPath: siblingNativeHost,
+  });
 }
 
 const gateway = new FabGateway({ config: parsedConfig.value });

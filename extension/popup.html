@@ -144,7 +144,7 @@
       <span id="fabStatus" class="badge">检测中...</span>
     </div>
     <div class="row">
-      <span>本机 MCP 等待中</span>
+      <span>本机连接方式</span>
       <span id="localStatus" class="badge">检测中...</span>
     </div>
   </div>
@@ -154,7 +154,7 @@
   <div id="msg" class="msg"></div>
 
   <div class="footer">
-    安全说明：本扩展仅读取 <code>fab.com</code> 域名 Cookie，仅发送到本机 <code>127.0.0.1</code>，无后台常驻脚本。
+    安全说明：本扩展仅读取 <code>fab.com</code> 域名 Cookie，通过 Chrome Native Messaging 或本机 <code>127.0.0.1</code> 直接写入隔离 Profile，无后台常驻脚本。
   </div>
 
   <script src="popup.js"></script>

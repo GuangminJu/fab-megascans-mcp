@@ -30,6 +30,11 @@ await Promise.all([
     entryPoints: ['src/app/cli-main.ts'],
     outfile: 'dist/cli.mjs',
   }),
+  build({
+    ...shared,
+    entryPoints: ['src/app/native-host-main.ts'],
+    outfile: 'dist/native-host.mjs',
+  }),
 ]);
 
-console.log('Built dist/server.mjs and dist/cli.mjs');
+console.log('Built dist/server.mjs, dist/cli.mjs, and dist/native-host.mjs');

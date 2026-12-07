@@ -32,6 +32,7 @@ const repoRoot = dirname(fileURLToPath(import.meta.url));
 const runtimeFiles = [
   'dist/server.mjs',
   'dist/cli.mjs',
+  'dist/native-host.mjs',
   'extension/manifest.json',
   'extension/popup.html',
   'extension/popup.js',
@@ -65,6 +66,7 @@ function verifyMcpServer(serverPath) {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(process.execPath, [serverPath], {
       stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, FAB_SKIP_NATIVE_HOST_REGISTER: '1' },
     });
 
     let buffer = '';
@@ -239,6 +241,19 @@ function installCodex() {
   console.log('[codex] Start a new Codex session to use the Fab & Megascans tools.');
 }
 
+function registerExtensionNativeHost(runtimeDir) {
+  const cliPath = resolve(runtimeDir, 'dist', 'cli.mjs');
+  const nativeHostPath = resolve(runtimeDir, 'dist', 'native-host.mjs');
+  const res = spawnSync(process.execPath, [cliPath, 'register-extension', '--native-host', nativeHostPath], {
+    encoding: 'utf8',
+  });
+  if (res.status !== 0) {
+    console.warn(`[extension] Warning: could not register Native Messaging host: ${res.stderr || res.stdout}`);
+    return;
+  }
+  console.log(`[extension] Registered Chrome/Edge Native Messaging host -> ${nativeHostPath}`);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   if (argv.includes('--help') || argv.includes('-h')) {
@@ -267,25 +282,31 @@ async function main() {
     throw new Error(`Please specify a host target.\n\n${USAGE}`);
   }
 
+  let nativeHostRuntimeDir = repoRoot;
   if (target === 'agy') {
     installAgy();
+    nativeHostRuntimeDir = join(homedir(), '.gemini', 'config', 'plugins', PLUGIN_NAME);
   } else if (target === 'claude') {
     installClaude();
+    nativeHostRuntimeDir = join(homedir(), `.${PLUGIN_NAME}`, 'installations', 'claude');
   } else if (target === 'codex') {
     installCodex();
+    nativeHostRuntimeDir = join(homedir(), `.${PLUGIN_NAME}`, 'installations', 'codex');
   } else if (target === 'all') {
     installAgy();
+    nativeHostRuntimeDir = join(homedir(), '.gemini', 'config', 'plugins', PLUGIN_NAME);
     if (hasHostCli('claude')) installClaude();
     else console.log('[claude] Skipped (`claude` CLI not found in PATH).');
     if (hasHostCli('codex')) installCodex();
     else console.log('[codex] Skipped (`codex` CLI not found in PATH).');
   }
 
-  console.log('\nNext step (1-click login from your existing Chrome/Edge):');
-  console.log(`  1. Load unpacked extension from: ${join(repoRoot, 'extension')}`);
-  console.log(`     (Open chrome://extensions or edge://extensions -> Developer mode -> Load unpacked)`);
-  console.log(`  2. Run: node "${join(repoRoot, 'dist', 'cli.mjs')}" login  (or ask your AI to call fab_login)`);
-  console.log('  3. Click the extension icon -> "Sync Fab Session" (1 click, done!)');
+  registerExtensionNativeHost(nativeHostRuntimeDir);
+
+  console.log('\nNext step (1-click direct sync — no fab_login needed):');
+  console.log(`  1. Load unpacked extension from: ${join(nativeHostRuntimeDir, 'extension')}`);
+  console.log('     (Open chrome://extensions or edge://extensions -> Developer mode -> Load unpacked)');
+  console.log('  2. Click the extension icon anytime -> "Sync Fab Session" (1 click, done!)');
 }
 
 main().catch((error) => {

@@ -15,7 +15,8 @@ Use the `fab-megascans-mcp` tools whenever the user or current project needs 3D 
 1. **Check local cache first (`fab_cache_list`)**
    - Always check if a suitable model is already cached locally so you avoid redundant downloads.
 2. **Verify login when needed (`fab_auth_status` / `fab_login`)**
-   - If a call returns `AUTH_REQUIRED` or `VERIFICATION_REQUIRED`, call `fab_login` (`mode: "extension"`, the default) and ask the user to click the **"Fab & Megascans MCP Connect"** browser extension icon → **"Sync Fab Session"** (1 click, reuses their already logged-in `fab.com` browser session with zero re-login).
+   - If a call returns `AUTH_REQUIRED` or `VERIFICATION_REQUIRED`, simply ask the user to click the **"Fab & Megascans MCP Connect"** Chrome/Edge extension icon → **"Sync Fab Session"** (with Chrome Native Messaging auto-registered, the extension syncs directly without needing `fab_login` first!).
+   - If the user has not registered the native host yet or prefers pairing, call `fab_login` (`mode: "extension"`).
    - Never try to bypass authentication or Cloudflare checks.
 3. **Search (`fab_search` or `fab_library`)**
    - Use `fab_library` when looking for assets the user already owns or purchased on Fab.com.
