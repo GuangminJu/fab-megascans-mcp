@@ -47,12 +47,14 @@ export function evaluateEntitlement(detail: AssetDetail): EntitlementDecision {
 }
 
 const FORMAT_FALLBACK_ORDER: Record<FormatPreference, readonly FormatPreference[]> = {
-  gltf: ['gltf', 'fbx', 'usd', 'obj', 'ue', 'any'],
-  fbx: ['fbx', 'gltf', 'usd', 'obj', 'ue', 'any'],
-  usd: ['usd', 'gltf', 'fbx', 'obj', 'ue', 'any'],
-  obj: ['obj', 'fbx', 'gltf', 'usd', 'ue', 'any'],
-  ue: ['ue', 'gltf', 'fbx', 'usd', 'obj', 'any'],
-  any: ['gltf', 'fbx', 'usd', 'obj', 'ue', 'any'],
+  gltf: ['gltf', 'fbx', 'usd', 'obj', 'texture', 'blender', 'any', 'ue'],
+  fbx: ['fbx', 'gltf', 'usd', 'obj', 'texture', 'blender', 'any', 'ue'],
+  usd: ['usd', 'gltf', 'fbx', 'obj', 'texture', 'blender', 'any', 'ue'],
+  obj: ['obj', 'fbx', 'gltf', 'usd', 'texture', 'blender', 'any', 'ue'],
+  texture: ['texture', 'gltf', 'fbx', 'any', 'usd', 'obj', 'blender', 'ue'],
+  blender: ['blender', 'gltf', 'fbx', 'usd', 'obj', 'texture', 'any', 'ue'],
+  ue: ['ue', 'gltf', 'fbx', 'usd', 'obj', 'texture', 'blender', 'any'],
+  any: ['gltf', 'fbx', 'texture', 'usd', 'obj', 'blender', 'any', 'ue'],
 };
 
 const TIER_PREFERENCE_ORDER: Record<QualityTier, readonly QualityTier[]> = {
@@ -69,11 +71,26 @@ export function selectAssetFile(
   preferredFormat: FormatPreference,
   preferredTier: QualityTier,
   strictFormat: boolean,
+  explicitFileUid?: string,
 ): Result<AssetFileOption, FabError> {
   // Exclude virtual UEFN reference paths that are not downloadable files.
   const downloadable = files.filter(
     (file) => file.formatCode.toLowerCase() !== 'uefn' && !file.fileName.startsWith('/'),
   );
+
+  if (explicitFileUid) {
+    const exact = downloadable.find((file) => file.fileUid === explicitFileUid);
+    if (!exact) {
+      return err({
+        kind: 'format_unavailable',
+        uid,
+        requestedFormat: preferredFormat,
+        availableFormats: downloadable.map((f) => `${f.fileUid}:${f.fileName}`),
+        message: `File UID "${explicitFileUid}" was not found on listing ${uid}. Run fab_inspect to list valid fileUid entries.`,
+      });
+    }
+    return ok(exact);
+  }
 
   if (downloadable.length === 0) {
     return err({
@@ -85,13 +102,17 @@ export function selectAssetFile(
     });
   }
 
+  // Prefer direct archives/files over Epic Launcher chunked UE manifests unless user explicitly asks for "ue".
+  const directFiles = downloadable.filter((file) => file.downloadKind === 'direct_file');
+  const candidateBase = preferredFormat === 'ue' || directFiles.length === 0 ? downloadable : directFiles;
+
   const formatOrder = FORMAT_FALLBACK_ORDER[preferredFormat];
   const tierOrder = TIER_PREFERENCE_ORDER[preferredTier];
 
   const matchingFormat =
     preferredFormat === 'any'
-      ? downloadable
-      : downloadable.filter((file) => file.normalizedFormat === preferredFormat);
+      ? candidateBase
+      : candidateBase.filter((file) => file.normalizedFormat === preferredFormat);
 
   if (strictFormat && preferredFormat !== 'any' && matchingFormat.length === 0) {
     const available = [...new Set(downloadable.map((f) => `${f.formatCode}(${f.normalizedFormat})`))];
@@ -104,7 +125,7 @@ export function selectAssetFile(
     });
   }
 
-  const pool = matchingFormat.length > 0 ? matchingFormat : downloadable;
+  const pool = matchingFormat.length > 0 ? matchingFormat : candidateBase;
 
   const ranked = [...pool].sort((a, b) => {
     const fmtDiff = formatOrder.indexOf(a.normalizedFormat) - formatOrder.indexOf(b.normalizedFormat);
@@ -146,12 +167,14 @@ export function buildCacheSlotDir(
   uid: string,
   formatCode: string,
   tier: QualityTier,
+  fileUid?: string,
 ): string {
+  const suffix = fileUid ? `_${sanitizeSegment(fileUid).slice(0, 8)}` : '';
   return join(
     cacheDir,
     'assets',
     sanitizeSegment(uid),
-    `${sanitizeSegment(formatCode)}_${sanitizeSegment(tier)}`,
+    `${sanitizeSegment(formatCode)}_${sanitizeSegment(tier)}${suffix}`,
   );
 }
 

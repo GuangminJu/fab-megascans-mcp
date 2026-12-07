@@ -43,14 +43,41 @@ export interface AssetLicenseOption {
   readonly isFree: boolean;
 }
 
+export type FileDownloadKind = 'direct_file' | 'ue_manifest';
+
 export interface AssetFileOption {
   readonly fileUid: string;
   readonly fileName: string;
   readonly sizeBytes?: number;
+  readonly sizeMB?: number;
   readonly formatCode: string;
   readonly formatLabel: string;
   readonly normalizedFormat: FormatPreference;
   readonly tier: QualityTier;
+  readonly downloadKind: FileDownloadKind;
+}
+
+export interface LibraryQuery {
+  readonly query?: string;
+  readonly limit: number;
+  readonly cursor?: string;
+  readonly sortBy?: string;
+}
+
+export interface LibraryItem {
+  readonly uid: ListingUid;
+  readonly title: string;
+  readonly seller: string;
+  readonly listingType: string;
+  readonly acquiredAt?: string;
+  readonly availableFormats: readonly string[];
+  readonly thumbnailUrl?: string;
+  readonly listingUrl: string;
+}
+
+export interface LibraryPage {
+  readonly items: readonly LibraryItem[];
+  readonly nextCursor?: string;
 }
 
 export interface AssetDetail {
@@ -74,6 +101,7 @@ export interface AssetDetail {
 
 export interface CachedAssetRecord {
   readonly uid: string;
+  readonly fileUid?: string;
   readonly title: string;
   readonly seller: string;
   readonly formatCode: string;
@@ -96,6 +124,7 @@ export type FabError =
   | { readonly kind: 'not_found'; readonly uid: string; readonly message: string }
   | { readonly kind: 'paid_asset_blocked'; readonly uid: string; readonly title: string; readonly priceUsd: number; readonly message: string }
   | { readonly kind: 'format_unavailable'; readonly uid: string; readonly requestedFormat: FormatPreference; readonly availableFormats: readonly string[]; readonly message: string }
+  | { readonly kind: 'ue_manifest_unsupported'; readonly uid: string; readonly fileName: string; readonly message: string }
   | { readonly kind: 'browser_unavailable'; readonly message: string }
   | { readonly kind: 'browser_timeout'; readonly message: string }
   | { readonly kind: 'network_error'; readonly message: string }

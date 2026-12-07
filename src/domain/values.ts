@@ -8,6 +8,7 @@ export const DEFAULT_SELLER = 'Quixel Megascans';
 
 export type ValueError =
   | { readonly kind: 'invalid_listing_uid'; readonly input: string }
+  | { readonly kind: 'invalid_file_uid'; readonly input: string }
   | { readonly kind: 'invalid_seller'; readonly input: string }
   | { readonly kind: 'invalid_listing_type'; readonly input: string }
   | { readonly kind: 'invalid_format'; readonly input: string }
@@ -42,6 +43,30 @@ export class ListingUid {
   }
 }
 
+export class FileUid {
+  readonly #value: string;
+
+  private constructor(value: string) {
+    this.#value = value;
+  }
+
+  static parse(raw: string): Result<FileUid, ValueError> {
+    const trimmed = raw.trim();
+    if (!LISTING_UID_PATTERN.test(trimmed)) {
+      return err({ kind: 'invalid_file_uid', input: raw });
+    }
+    return ok(new FileUid(trimmed));
+  }
+
+  toString(): string {
+    return this.#value;
+  }
+
+  toJSON(): string {
+    return this.#value;
+  }
+}
+
 export type SellerFilter =
   | { readonly kind: 'all' }
   | { readonly kind: 'seller'; readonly name: string };
@@ -64,30 +89,58 @@ export const LISTING_TYPES = [
   '3d-model',
   'material',
   'decal',
-  'plant',
   'hdri',
-  'smart-material',
   'audio',
   'vfx',
-  'environment',
   'tool-and-plugin',
+  'animation',
+  'game-template',
   'all',
 ] as const;
 
 export type ListingType = (typeof LISTING_TYPES)[number];
 
-export function parseListingType(raw: string | undefined): Result<ListingType, ValueError> {
+export interface ParsedListingType {
+  readonly listingType: ListingType;
+  readonly impliedCategory?: string;
+}
+
+export function parseListingTypeWithAlias(raw: string | undefined): Result<ParsedListingType, ValueError> {
   if (raw === undefined || raw.trim() === '') {
-    return ok('3d-model');
+    return ok({ listingType: '3d-model' });
   }
   const normalized = raw.trim().toLowerCase();
+  if (normalized === 'plant' || normalized === 'plants' || normalized === 'foliage') {
+    return ok({ listingType: '3d-model', impliedCategory: 'nature-plants' });
+  }
+  if (normalized === 'animations') {
+    return ok({ listingType: 'animation' });
+  }
+  if (normalized === 'textures' || normalized === 'surface' || normalized === 'surfaces') {
+    return ok({ listingType: 'material' });
+  }
   if ((LISTING_TYPES as readonly string[]).includes(normalized)) {
-    return ok(normalized as ListingType);
+    return ok({ listingType: normalized as ListingType });
   }
   return err({ kind: 'invalid_listing_type', input: raw });
 }
 
-export const FORMAT_PREFERENCES = ['gltf', 'fbx', 'usd', 'obj', 'ue', 'any'] as const;
+export function parseListingType(raw: string | undefined): Result<ListingType, ValueError> {
+  const parsed = parseListingTypeWithAlias(raw);
+  if (!parsed.ok) return parsed;
+  return ok(parsed.value.listingType);
+}
+
+export const FORMAT_PREFERENCES = [
+  'gltf',
+  'fbx',
+  'usd',
+  'obj',
+  'texture',
+  'blender',
+  'ue',
+  'any',
+] as const;
 export type FormatPreference = (typeof FORMAT_PREFERENCES)[number];
 
 export function parseFormatPreference(raw: string | undefined): Result<FormatPreference, ValueError> {
@@ -97,6 +150,8 @@ export function parseFormatPreference(raw: string | undefined): Result<FormatPre
   const normalized = raw.trim().toLowerCase();
   if (normalized === 'glb' || normalized === 'gltf2') return ok('gltf');
   if (normalized === 'usdz') return ok('usd');
+  if (normalized === 'blend') return ok('blender');
+  if (normalized === 'textures' || normalized === 'texture-set' || normalized === 'pbr') return ok('texture');
   if (normalized === 'unreal' || normalized === 'unreal-engine' || normalized === 'uasset') return ok('ue');
   if ((FORMAT_PREFERENCES as readonly string[]).includes(normalized)) {
     return ok(normalized as FormatPreference);

@@ -105,10 +105,11 @@ node install.mjs agy
 | 工具 | 作用 |
 | :--- | :--- |
 | `fab_auth_status` | 检查本机 Fab.com 浏览器登录状态 |
-| `fab_login` | 弹出可见 Chrome/Edge 窗口完成一次登录或人机验证 |
-| `fab_search` | 搜索 Fab 资产（默认 `seller="Quixel Megascans"`、`listingType="3d-model"`、`freeOnly=true`，可传 `seller="all"` 搜全站） |
-| `fab_inspect` | 查看模型详情、面数、免费/已拥有状态、可选格式与精度档位，并下载本地预览缩略图 |
-| `fab_download` | 下载免费或已拥有资产到本地共享缓存（可选复制到指定项目 `outputDir`） |
+| `fab_login` | 通过 1 键配套扩展（或 `sync_browser` / `browser_window`）同步登录态 |
+| `fab_search` | 搜索 Fab 资产（默认 `seller="Quixel Megascans"`、`listingType="3d-model"`、`freeOnly=true`，支持 `material` / `decal` / `hdri` / `audio` / `vfx` / `animation` / `tool-and-plugin` / `game-template` / `plant` / `all`；传 `seller="all"` 可搜全站） |
+| `fab_library` | 列出并搜索你 Fab 账号 Library 中**已拥有/已购买**的全部资产 |
+| `fab_inspect` | 查看模型详情、免费/已拥有状态、所有可选文件（含 `fileUid`、`sizeMB`、格式、精度及 `direct_file`/`ue_manifest` 标识），并下载本地预览缩略图 |
+| `fab_download` | 按 `format`/`tier` 或精确 `fileUid` 下载免费或已拥有资产到本地共享缓存（可选复制到指定项目 `outputDir`） |
 | `fab_cache_list` | 检索本地已缓存的资产，跨项目离线秒复用 |
 
 ## 命令行（CLI）用法
@@ -117,8 +118,10 @@ node install.mjs agy
 node dist/cli.mjs status
 node dist/cli.mjs login
 node dist/cli.mjs search "concrete building" --category buildings-architecture --limit 8 --thumbnails
+node dist/cli.mjs library "cement" --limit 10
 node dist/cli.mjs inspect <listing-uid-或-网址>
 node dist/cli.mjs download <listing-uid-或-网址> --format gltf --tier medium --out ./assets
+node dist/cli.mjs download <listing-uid-或-网址> --file-uid <inspect返回的fileUid> --out ./assets
 node dist/cli.mjs cache "concrete"
 ```
 

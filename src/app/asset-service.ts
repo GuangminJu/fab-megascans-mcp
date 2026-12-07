@@ -13,13 +13,15 @@ import type {
   CachedAssetRecord,
   DownloadOutcome,
   FabError,
+  LibraryPage,
   SearchPage,
 } from '../domain/fab-types.js';
 import { assertNever, err, ok, type Result } from '../domain/result.js';
 import {
+  FileUid,
   ListingUid,
   parseFormatPreference,
-  parseListingType,
+  parseListingTypeWithAlias,
   parseQualityTier,
   parseSellerFilter,
   SafeDirPath,
@@ -69,8 +71,34 @@ export interface InspectResponse {
   readonly localThumbnailPath?: string;
 }
 
+export interface LibraryRequest {
+  readonly query?: string;
+  readonly limit?: number;
+  readonly cursor?: string;
+  readonly sortBy?: string;
+  readonly fetchThumbnails?: boolean;
+}
+
+export interface LibraryResultItem {
+  readonly uid: string;
+  readonly title: string;
+  readonly seller: string;
+  readonly listingType: string;
+  readonly acquiredAt?: string;
+  readonly availableFormats: readonly string[];
+  readonly thumbnailUrl?: string;
+  readonly localThumbnailPath?: string;
+  readonly listingUrl: string;
+}
+
+export interface LibraryResponse {
+  readonly items: readonly LibraryResultItem[];
+  readonly nextCursor?: string;
+}
+
 export interface DownloadRequest {
   readonly uid: string;
+  readonly fileUid?: string;
   readonly format?: string;
   readonly tier?: string;
   readonly strictFormat?: boolean;
@@ -145,17 +173,20 @@ export class AssetService {
     const seller = parseSellerFilter(raw.seller);
     if (!seller.ok) return seller;
 
-    const listingType = parseListingType(raw.listingType);
+    const listingType = parseListingTypeWithAlias(raw.listingType);
     if (!listingType.ok) return listingType;
 
     const limit = Math.min(Math.max(raw.limit ?? 12, 1), 24);
     const categories = (raw.categories ?? []).map((c) => c.trim()).filter((c) => c.length > 0);
+    if (listingType.value.impliedCategory && !categories.includes(listingType.value.impliedCategory)) {
+      categories.push(listingType.value.impliedCategory);
+    }
     const tags = (raw.tags ?? []).map((t) => t.trim()).filter((t) => t.length > 0);
 
     const page: Result<SearchPage, FabError> = await this.#gateway.search({
       query: raw.query,
       seller: seller.value,
-      listingType: listingType.value,
+      listingType: listingType.value.listingType,
       categories,
       tags,
       freeOnly: raw.freeOnly ?? true,
@@ -199,6 +230,45 @@ export class AssetService {
     });
   }
 
+  async searchLibrary(raw: LibraryRequest = {}): Promise<Result<LibraryResponse, AppError>> {
+    const limit = Math.min(Math.max(raw.limit ?? 20, 1), 50);
+    const page: Result<LibraryPage, FabError> = await this.#gateway.searchLibrary({
+      query: raw.query,
+      limit,
+      cursor: raw.cursor,
+      sortBy: raw.sortBy,
+    });
+    if (!page.ok) return page;
+
+    const items: LibraryResultItem[] = [];
+    for (const item of page.value.items.slice(0, limit)) {
+      let localThumbnailPath: string | undefined;
+      if (raw.fetchThumbnails && item.thumbnailUrl) {
+        const dest = thumbnailFilePath(
+          this.#config.thumbnailDir.toString(),
+          item.uid.toString(),
+          item.thumbnailUrl,
+        );
+        const saved = await this.#gateway.downloadThumbnail(item.thumbnailUrl, dest);
+        if (saved.ok) localThumbnailPath = saved.value;
+      }
+
+      items.push({
+        uid: item.uid.toString(),
+        title: item.title,
+        seller: item.seller,
+        listingType: item.listingType,
+        acquiredAt: item.acquiredAt,
+        availableFormats: item.availableFormats,
+        thumbnailUrl: item.thumbnailUrl,
+        localThumbnailPath,
+        listingUrl: item.listingUrl,
+      });
+    }
+
+    return ok({ items, nextCursor: page.value.nextCursor });
+  }
+
   async inspect(rawUid: string, fetchThumbnail = true): Promise<Result<InspectResponse, AppError>> {
     const uid = ListingUid.parse(rawUid);
     if (!uid.ok) return uid;
@@ -236,6 +306,13 @@ export class AssetService {
     const uid = ListingUid.parse(raw.uid);
     if (!uid.ok) return uid;
 
+    let explicitFileUid: FileUid | undefined;
+    if (raw.fileUid !== undefined && raw.fileUid.trim().length > 0) {
+      const parsedFile = FileUid.parse(raw.fileUid);
+      if (!parsedFile.ok) return parsedFile;
+      explicitFileUid = parsedFile.value;
+    }
+
     const preferredFormat = parseFormatPreference(raw.format);
     if (!preferredFormat.ok) return preferredFormat;
 
@@ -255,6 +332,7 @@ export class AssetService {
         uid.value.toString(),
         preferredFormat.value,
         preferredTier.value,
+        explicitFileUid?.toString(),
       );
       if (!cached.ok) return cached;
 
@@ -315,6 +393,7 @@ export class AssetService {
       preferredFormat.value,
       preferredTier.value,
       raw.strictFormat ?? false,
+      explicitFileUid?.toString(),
     );
     if (!chosen.ok) return chosen;
 
@@ -323,6 +402,7 @@ export class AssetService {
       uid.value,
       chosen.value.formatCode,
       chosen.value.fileUid,
+      chosen.value.fileName,
     );
     if (!signedUrl.ok) return signedUrl;
 
@@ -362,9 +442,11 @@ export class AssetService {
         uid.value.toString(),
         chosen.value.formatCode,
         chosen.value.tier,
+        chosen.value.fileUid,
       );
       const record: CachedAssetRecord = {
         uid: uid.value.toString(),
+        fileUid: chosen.value.fileUid,
         title: detail.value.title,
         seller: detail.value.seller,
         formatCode: chosen.value.formatCode,
@@ -473,6 +555,12 @@ export function formatAppError(error: AppError): { readonly code: string; readon
         message: error.message,
         action: `Retry with format="any" or one of: ${error.availableFormats.join(', ') || 'none'}.`,
       };
+    case 'ue_manifest_unsupported':
+      return {
+        code: 'UE_MANIFEST_UNSUPPORTED',
+        message: error.message,
+        action: 'Call fab_inspect and choose a direct_file format (gltf, fbx, obj, usd, blender, or texture) or use Epic Games Launcher for chunked UE manifests.',
+      };
     case 'browser_unavailable':
       return {
         code: 'BROWSER_UNAVAILABLE',
@@ -489,6 +577,8 @@ export function formatAppError(error: AppError): { readonly code: string; readon
       return { code: 'IO_ERROR', message: error.message };
     case 'invalid_listing_uid':
       return { code: 'INVALID_INPUT', message: `Invalid Fab listing UID or URL: "${error.input}".` };
+    case 'invalid_file_uid':
+      return { code: 'INVALID_INPUT', message: `Invalid Fab file UID: "${error.input}".` };
     case 'invalid_seller':
       return { code: 'INVALID_INPUT', message: `Invalid seller filter: "${error.input}".` };
     case 'invalid_listing_type':

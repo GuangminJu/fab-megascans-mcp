@@ -17,15 +17,18 @@ Use the `fab-megascans-mcp` tools whenever the user or current project needs 3D 
 2. **Verify login when needed (`fab_auth_status` / `fab_login`)**
    - If a call returns `AUTH_REQUIRED` or `VERIFICATION_REQUIRED`, call `fab_login` (`mode: "extension"`, the default) and ask the user to click the **"Fab & Megascans MCP Connect"** browser extension icon → **"Sync Fab Session"** (1 click, reuses their already logged-in `fab.com` browser session with zero re-login).
    - Never try to bypass authentication or Cloudflare checks.
-3. **Search (`fab_search`)**
-   - Defaults to seller `Quixel Megascans`, `listingType: "3d-model"`, and `freeOnly: true`.
-   - Narrow with `categories` (for example `["buildings-architecture"]`) or pass `seller: "all"` when the user wants broader Fab.com results.
+3. **Search (`fab_search` or `fab_library`)**
+   - Use `fab_library` when looking for assets the user already owns or purchased on Fab.com.
+   - Use `fab_search` for the catalog: defaults to seller `Quixel Megascans`, `listingType: "3d-model"`, and `freeOnly: true`. Supports `3d-model`, `material`, `decal`, `hdri`, `audio`, `vfx`, `tool-and-plugin`, `animation`, `game-template`, `plant` (auto-mapped to `3d-model` + `nature-plants`), or `all`.
+   - Pass `seller: "all"` when the user wants broader Fab.com results beyond Quixel Megascans.
    - Pass `fetchThumbnails: true` when comparing multiple visual candidates.
 4. **Inspect before downloading (`fab_inspect`)**
-   - Inspect candidate UIDs to verify polygon count, license (`free` / `already_owned`), available formats (`gltf`, `fbx`, `usd`, `obj`, `ue`), and quality tiers (`low`, `medium`, `high`, `raw`).
+   - Inspect candidate UIDs to verify entitlement (`free` / `already_owned` / `paid`), available files (`fileUid`, `sizeMB`, `formatCode`, `tier`, and `downloadKind`: `direct_file` vs `ue_manifest`).
    - When `localThumbnailPath` is returned and you have image-reading capability, inspect the thumbnail to verify style and quality before downloading large archives.
 5. **Download (`fab_download`)**
-   - Prefer `format: "gltf"` or `"fbx"` and `tier: "medium"` unless the user specifies otherwise.
+   - Prefer `format: "gltf"`, `"fbx"`, or `"texture"` (for materials) and `tier: "medium"` unless the user specifies otherwise.
+   - Pass `fileUid` from `fab_inspect` whenever you need an exact file (for example, a separate `textures.zip`, `.blend`, or specific tier archive).
+   - Skip `ue_manifest` entries (chunked Epic Launcher manifests) unless the user specifically wants Epic Launcher guidance.
    - Pass `outputDir` to place a ready-to-use copy into the current project while keeping the canonical asset in the shared local cache.
    - Read the returned `record.extractedFiles` and `asset-manifest.json` to wire meshes and PBR textures accurately.
 

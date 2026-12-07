@@ -6,6 +6,7 @@ import {
   parseAssetFormatsPayload,
   parseAuthUserPayload,
   parseDownloadInfo,
+  parseLibraryResponse,
   parseListingDetail,
   parseSearchResponse,
 } from '../core/fab-parser.js';
@@ -13,8 +14,9 @@ import {
   buildAddToLibraryPath,
   buildAssetFormatsPath,
   buildDownloadInfoPath,
+  buildLibrarySearchPath,
   buildListingDetailPath,
-  buildListingStatePath,
+  buildListingsStatesPath,
   buildSearchPath,
   FAB_ORIGIN,
 } from '../core/fab-query.js';
@@ -24,6 +26,8 @@ import type {
   AssetFileOption,
   AuthState,
   FabError,
+  LibraryPage,
+  LibraryQuery,
   SearchPage,
   SearchQuery,
 } from '../domain/fab-types.js';
@@ -364,6 +368,28 @@ export class FabGateway {
     });
   }
 
+  async searchLibrary(query: LibraryQuery): Promise<Result<LibraryPage, FabError>> {
+    return this.#serialize(async () => {
+      const session = await this.#ensureBackgroundSession();
+      if (!session.ok) return session;
+
+      await this.#paceRequests();
+      const path = buildLibrarySearchPath(query);
+      const resp = await session.value.fetchInPage(path, {
+        timeoutMs: this.#config.requestTimeoutMs,
+      });
+      if (!resp.ok) return resp;
+
+      const failure = detectHttpFailure(path, resp.value);
+      if (failure) return err(failure);
+
+      const json = parseJsonBody(path, resp.value.bodyText);
+      if (!json.ok) return json;
+
+      return parseLibraryResponse(json.value);
+    });
+  }
+
   async getAssetDetail(uid: ListingUid): Promise<Result<AssetDetail, FabError>> {
     return this.#serialize(async () => {
       const session = await this.#ensureBackgroundSession();
@@ -395,7 +421,7 @@ export class FabGateway {
 
       let stateJson: unknown;
       await this.#paceRequests();
-      const statePath = buildListingStatePath(uid);
+      const statePath = buildListingsStatesPath(uid);
       const stateResp = await session.value.fetchInPage(statePath, {
         timeoutMs: this.#config.requestTimeoutMs,
       });
@@ -465,6 +491,7 @@ export class FabGateway {
     uid: ListingUid,
     formatCode: string,
     fileUid: string,
+    fileName = '',
   ): Promise<Result<SignedDownloadUrl, FabError>> {
     return this.#serialize(async () => {
       const session = await this.#ensureBackgroundSession();
@@ -483,7 +510,7 @@ export class FabGateway {
       const json = parseJsonBody(path, resp.value.bodyText);
       if (!json.ok) return json;
 
-      return parseDownloadInfo(json.value, path);
+      return parseDownloadInfo(json.value, path, uid.toString(), fileName);
     });
   }
 

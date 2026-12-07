@@ -91,9 +91,9 @@ export function createFabMcpServer(service: AssetService, version = '0.1.0'): Mc
         .optional()
         .describe(`Seller filter (default "${DEFAULT_SELLER}"). Pass "all" to search all Fab sellers.`),
       listingType: z
-        .enum(LISTING_TYPES)
+        .enum([...LISTING_TYPES, 'plant'])
         .optional()
-        .describe('Asset type filter (default "3d-model"). Pass "all" for any type.'),
+        .describe('Asset type filter (default "3d-model"). Supports 3d-model, material, decal, hdri, audio, vfx, tool-and-plugin, animation, game-template, plant (auto-mapped to 3d-model + nature-plants), or all.'),
       categories: z
         .array(z.string())
         .optional()
@@ -116,8 +116,28 @@ export function createFabMcpServer(service: AssetService, version = '0.1.0'): Mc
   );
 
   server.tool(
+    'fab_library',
+    'List and search assets already owned in the signed-in user\'s Fab.com Library (including purchased paid assets and previously claimed free assets).',
+    {
+      query: z.string().optional().describe('Optional keyword search inside your owned Fab library.'),
+      limit: z.number().int().min(1).max(50).optional().describe('Max items to return (default 20).'),
+      cursor: z.string().optional().describe('Pagination cursor returned from a previous fab_library call.'),
+      sortBy: z.string().optional().describe('Optional sort order (default "-createdAt").'),
+      fetchThumbnails: z
+        .boolean()
+        .optional()
+        .describe('Download preview thumbnails locally for visual inspection (default false).'),
+    },
+    async (args) => {
+      const result = await service.searchLibrary(args);
+      if (!result.ok) return errorContent(result.error);
+      return jsonContent({ ok: true, ...result.value });
+    },
+  );
+
+  server.tool(
     'fab_inspect',
-    'Inspect a specific Fab.com listing by UID or URL: shows description, entitlement (free/owned/paid), available file formats (glTF/FBX/USD/etc.), quality tiers, and saves a local preview thumbnail.',
+    'Inspect a specific Fab.com listing by UID or URL: shows description, entitlement (free/already_owned/paid), available files (with fileUid, sizeMB, format, tier, and downloadKind), and saves a local preview thumbnail.',
     {
       uid: z.string().describe('Fab listing UID or full https://www.fab.com/listings/<uid> URL.'),
       fetchThumbnail: z
@@ -134,13 +154,17 @@ export function createFabMcpServer(service: AssetService, version = '0.1.0'): Mc
 
   server.tool(
     'fab_download',
-    'Download a free or already-owned Fab.com / Quixel Megascans asset into the local shared cache (extracting ZIPs and writing asset-manifest.json), and optionally copy it into a project output directory. Never buys paid assets.',
+    'Download a free or already-owned Fab.com / Quixel Megascans asset into the local shared cache (extracting ZIPs and writing asset-manifest.json), and optionally copy it into a project output directory. Supports exact fileUid selection from fab_inspect (e.g. separate textures.zip or .blend files). Never buys paid assets.',
     {
       uid: z.string().describe('Fab listing UID or full https://www.fab.com/listings/<uid> URL.'),
+      fileUid: z
+        .string()
+        .optional()
+        .describe('Optional exact fileUid from fab_inspect to download a specific file (such as textures.zip, .blend, or a specific tier). Overrides format/tier matching.'),
       format: z
         .enum(FORMAT_PREFERENCES)
         .optional()
-        .describe('Preferred 3D format: gltf (default), fbx, usd, obj, ue, or any.'),
+        .describe('Preferred format: gltf (default), fbx, usd, obj, texture, blender, ue, or any.'),
       tier: z
         .enum(QUALITY_TIERS)
         .optional()

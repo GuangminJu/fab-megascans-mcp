@@ -109,10 +109,11 @@ No need to re-enter your Epic Games password or fight fresh-profile login CAPTCH
 | Tool | Purpose |
 | :--- | :--- |
 | `fab_auth_status` | Check whether the local Fab.com browser session is authenticated. |
-| `fab_login` | Open a visible Chrome/Edge window to sign in (or refresh verification) interactively. |
-| `fab_search` | Search Fab.com listings (defaults to `seller="Quixel Megascans"`, `listingType="3d-model"`, `freeOnly=true`). |
-| `fab_inspect` | Inspect a listing's metadata, entitlement (`free` / `already_owned` / `paid`), available formats & quality tiers, and save a local preview thumbnail. |
-| `fab_download` | Download a free or owned asset into the shared local cache (and optionally copy it into a project `outputDir`). |
+| `fab_login` | Sync your already logged-in `fab.com` browser session via the 1-click companion extension (or `sync_browser` / `browser_window`). |
+| `fab_search` | Search Fab.com listings (defaults to `seller="Quixel Megascans"`, `listingType="3d-model"`, `freeOnly=true`; supports `material`, `decal`, `hdri`, `audio`, `vfx`, `animation`, `tool-and-plugin`, `game-template`, `plant`, or `all`). |
+| `fab_library` | List and search assets already owned in your Fab.com Library (including purchased paid packs and previously claimed assets). |
+| `fab_inspect` | Inspect a listing's metadata, entitlement (`free` / `already_owned` / `paid`), available files (`fileUid`, `sizeMB`, format, tier, and `direct_file` vs `ue_manifest`), and save a local preview thumbnail. |
+| `fab_download` | Download a free or owned asset (by `format`/`tier` or exact `fileUid`) into the shared local cache and optionally copy it into a project `outputDir`. |
 | `fab_cache_list` | Search and list previously downloaded assets on disk for offline reuse. |
 
 ## CLI Usage
@@ -121,8 +122,10 @@ No need to re-enter your Epic Games password or fight fresh-profile login CAPTCH
 node dist/cli.mjs status
 node dist/cli.mjs login
 node dist/cli.mjs search "concrete pillar" --category buildings-architecture --limit 8 --thumbnails
+node dist/cli.mjs library "bridge" --limit 10
 node dist/cli.mjs inspect <listing-uid-or-url>
 node dist/cli.mjs download <listing-uid-or-url> --format gltf --tier medium --out ./assets
+node dist/cli.mjs download <listing-uid-or-url> --file-uid <file-uid-from-inspect> --out ./assets
 node dist/cli.mjs cache "concrete"
 ```
 

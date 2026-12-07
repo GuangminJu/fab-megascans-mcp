@@ -10,6 +10,7 @@ const EXPECTED_TOOLS = [
   'fab_auth_status',
   'fab_login',
   'fab_search',
+  'fab_library',
   'fab_inspect',
   'fab_download',
   'fab_cache_list',
@@ -24,7 +25,7 @@ Targets:
   all      Install into every detected host (agy, claude, codex)
 
 Options:
-  --check  Verify dist/server.mjs exposes all 6 MCP tools without modifying host config
+  --check  Verify dist/server.mjs exposes all 7 MCP tools without modifying host config
 `;
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));

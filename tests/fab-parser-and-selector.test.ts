@@ -4,12 +4,13 @@ import {
   detectHttpFailure,
   parseAssetFormatsPayload,
   parseDownloadInfo,
+  parseLibraryResponse,
   parseListingDetail,
   parseSearchResponse,
 } from '../src/core/fab-parser.js';
 import { buildSearchPath } from '../src/core/fab-query.js';
 import type { AssetDetail, AssetFileOption } from '../src/domain/fab-types.js';
-import { ListingUid } from '../src/domain/values.js';
+import { ListingUid, parseFormatPreference, parseListingTypeWithAlias } from '../src/domain/values.js';
 
 describe('Fab query builder & parser', () => {
   it('builds Quixel Megascans buildings search path matching Fab filters', () => {
@@ -169,20 +170,90 @@ describe('Entitlement safety & format selection', () => {
     ).toEqual({ kind: 'claim_free', offerId: 'free-offer-42' });
   });
 
-  it('picks preferred format and tier, and respects strictFormat', () => {
+  it('picks preferred format and tier, supports exact fileUid, and excludes ue_manifest by default', () => {
     const files: AssetFileOption[] = [
-      { fileUid: '1', fileName: 'wall_low.zip', sizeBytes: 500, formatCode: 'gltf', formatLabel: 'glTF', normalizedFormat: 'gltf', tier: 'low' },
-      { fileUid: '2', fileName: 'wall_medium.zip', sizeBytes: 1500, formatCode: 'gltf', formatLabel: 'glTF', normalizedFormat: 'gltf', tier: 'medium' },
-      { fileUid: '3', fileName: 'wall_high.zip', sizeBytes: 4500, formatCode: 'fbx', formatLabel: 'FBX', normalizedFormat: 'fbx', tier: 'high' },
+      { fileUid: '1', fileName: 'wall_low.zip', sizeBytes: 500, formatCode: 'gltf', formatLabel: 'glTF', normalizedFormat: 'gltf', tier: 'low', downloadKind: 'direct_file' },
+      { fileUid: '2', fileName: 'wall_medium.zip', sizeBytes: 1500, formatCode: 'gltf', formatLabel: 'glTF', normalizedFormat: 'gltf', tier: 'medium', downloadKind: 'direct_file' },
+      { fileUid: '3', fileName: 'wall_high.zip', sizeBytes: 4500, formatCode: 'fbx', formatLabel: 'FBX', normalizedFormat: 'fbx', tier: 'high', downloadKind: 'direct_file' },
+      { fileUid: '4', fileName: 'textures.zip', sizeBytes: 9000, formatCode: 'additional-files', formatLabel: 'Additional files', normalizedFormat: 'texture', tier: 'any', downloadKind: 'direct_file' },
+      { fileUid: '5', fileName: 'wall_ue5', sizeBytes: 100, formatCode: 'unreal-engine', formatLabel: 'Unreal Engine', normalizedFormat: 'ue', tier: 'any', downloadKind: 'ue_manifest' },
     ];
 
     const picked = selectAssetFile(uid.value.toString(), files, 'gltf', 'medium', false);
     expect(picked.ok).toBe(true);
     if (picked.ok) expect(picked.value.fileUid).toBe('2');
 
+    const byUid = selectAssetFile(uid.value.toString(), files, 'gltf', 'medium', false, '4');
+    expect(byUid.ok).toBe(true);
+    if (byUid.ok) expect(byUid.value.fileName).toBe('textures.zip');
+
     const strictMissing = selectAssetFile(uid.value.toString(), files, 'usd', 'medium', true);
     expect(strictMissing.ok).toBe(false);
     if (!strictMissing.ok) expect(strictMissing.error.kind).toBe('format_unavailable');
+  });
+
+  it('maps plant alias, texture/blender formats, library items, listings-states array, and UE chunked manifests', () => {
+    expect(parseListingTypeWithAlias('plant')).toEqual({
+      ok: true,
+      value: { listingType: '3d-model', impliedCategory: 'nature-plants' },
+    });
+    expect(parseFormatPreference('texture-set')).toEqual({ ok: true, value: 'texture' });
+    expect(parseFormatPreference('blend')).toEqual({ ok: true, value: 'blender' });
+
+    const lib = parseLibraryResponse({
+      results: [
+        {
+          createdAt: '2026-12-07T04:02:03Z',
+          listing: {
+            uid: 'ea48c027-9dc7-4ce5-80d0-8f148f7678fa',
+            title: 'Cement Rubble',
+            listingType: '3d-model',
+            publisher: { sellerName: 'Quixel Megascans' },
+            assetFormats: [{ assetFormatType: { code: 'fbx' } }, { assetFormatType: { code: 'gltf' } }],
+          },
+        },
+      ],
+      cursors: { next: 'next-lib-cursor' },
+    });
+    expect(lib.ok).toBe(true);
+    if (lib.ok) {
+      expect(lib.value.items).toHaveLength(1);
+      expect(lib.value.items[0]?.seller).toBe('Quixel Megascans');
+      expect(lib.value.items[0]?.availableFormats).toEqual(['fbx', 'gltf']);
+      expect(lib.value.nextCursor).toBe('next-lib-cursor');
+    }
+
+    const ownedDetail = parseListingDetail(
+      {
+        uid: 'ea48c027-9dc7-4ce5-80d0-8f148f7678fa',
+        title: 'Paid Asset Already Bought',
+        licenses: [{ offerId: 'o1', slug: 'personal', priceTier: { price: 29.99 } }],
+      },
+      undefined,
+      [{ uid: 'ea48c027-9dc7-4ce5-80d0-8f148f7678fa', acquired: true, entitlementId: 'ent-1' }],
+    );
+    expect(ownedDetail.ok).toBe(true);
+    if (ownedDetail.ok) {
+      expect(ownedDetail.value.isOwned).toBe(true);
+      expect(evaluateEntitlement(ownedDetail.value)).toEqual({ kind: 'already_owned' });
+    }
+
+    const ueDl = parseDownloadInfo(
+      {
+        downloadInfo: [
+          {
+            assetFormat: 'asset-format/game-engine/unreal-engine',
+            distributionPointBaseUrls: ['https://egs-cloudfront-chunks.epicgamescdn.com/Builds/CloudDir'],
+            downloadUrl: 'https://egs-cloudfront-chunks.epicgamescdn.com/Builds/manifest',
+          },
+        ],
+      },
+      '/download-info',
+      uid.value.toString(),
+      'BridgePack_V1',
+    );
+    expect(ueDl.ok).toBe(false);
+    if (!ueDl.ok) expect(ueDl.error.kind).toBe('ue_manifest_unsupported');
   });
 
   it('handles real Fab search pricing where isFree is false but startingPrice.price is 0', () => {
@@ -227,7 +298,7 @@ describe('Entitlement safety & format selection', () => {
     const picked = selectAssetFile(
       uid.value.toString(),
       [
-        { fileUid: 'u1', fileName: '/Quixel@fab.com/Cement_Rubble', formatCode: 'uefn', formatLabel: 'UEFN Reference', normalizedFormat: 'any', tier: 'any' },
+        { fileUid: 'u1', fileName: '/Quixel@fab.com/Cement_Rubble', formatCode: 'uefn', formatLabel: 'UEFN Reference', normalizedFormat: 'any', tier: 'any', downloadKind: 'direct_file' },
       ],
       'any',
       'any',

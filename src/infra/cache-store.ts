@@ -83,20 +83,25 @@ export class CacheStore {
     }
   }
 
-  slotDir(uid: string, formatCode: string, tier: QualityTier): string {
-    return buildCacheSlotDir(this.#cacheDir, uid, formatCode, tier);
+  slotDir(uid: string, formatCode: string, tier: QualityTier, fileUid?: string): string {
+    return buildCacheSlotDir(this.#cacheDir, uid, formatCode, tier, fileUid);
   }
 
   findCached(
     uid: string,
     preferredFormat: FormatPreference,
     preferredTier: QualityTier,
+    explicitFileUid?: string,
   ): Result<CachedAssetRecord | undefined, FabError> {
     const index = this.#readIndex();
     if (!index.ok) return index;
 
     const candidates = index.value.filter((rec) => rec.uid === uid && existsSync(rec.assetDir));
     if (candidates.length === 0) return ok(undefined);
+
+    if (explicitFileUid) {
+      return ok(candidates.find((rec) => rec.fileUid === explicitFileUid));
+    }
 
     const exact = candidates.find(
       (rec) =>
@@ -160,8 +165,7 @@ export class CacheStore {
         (rec) =>
           !(
             rec.uid === record.uid &&
-            rec.formatCode === record.formatCode &&
-            rec.tier === record.tier
+            (record.fileUid ? rec.fileUid === record.fileUid : rec.formatCode === record.formatCode && rec.tier === record.tier)
           ),
       ),
       record,

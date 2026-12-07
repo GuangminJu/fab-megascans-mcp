@@ -5164,6 +5164,25 @@ var ListingUid = class _ListingUid {
     return this.#value;
   }
 };
+var FileUid = class _FileUid {
+  #value;
+  constructor(value) {
+    this.#value = value;
+  }
+  static parse(raw) {
+    const trimmed = raw.trim();
+    if (!LISTING_UID_PATTERN.test(trimmed)) {
+      return err({ kind: "invalid_file_uid", input: raw });
+    }
+    return ok(new _FileUid(trimmed));
+  }
+  toString() {
+    return this.#value;
+  }
+  toJSON() {
+    return this.#value;
+  }
+};
 function parseSellerFilter(raw) {
   if (raw === void 0 || raw.trim() === "") {
     return ok({ kind: "seller", name: DEFAULT_SELLER });
@@ -5181,26 +5200,43 @@ var LISTING_TYPES = [
   "3d-model",
   "material",
   "decal",
-  "plant",
   "hdri",
-  "smart-material",
   "audio",
   "vfx",
-  "environment",
   "tool-and-plugin",
+  "animation",
+  "game-template",
   "all"
 ];
-function parseListingType(raw) {
+function parseListingTypeWithAlias(raw) {
   if (raw === void 0 || raw.trim() === "") {
-    return ok("3d-model");
+    return ok({ listingType: "3d-model" });
   }
   const normalized = raw.trim().toLowerCase();
+  if (normalized === "plant" || normalized === "plants" || normalized === "foliage") {
+    return ok({ listingType: "3d-model", impliedCategory: "nature-plants" });
+  }
+  if (normalized === "animations") {
+    return ok({ listingType: "animation" });
+  }
+  if (normalized === "textures" || normalized === "surface" || normalized === "surfaces") {
+    return ok({ listingType: "material" });
+  }
   if (LISTING_TYPES.includes(normalized)) {
-    return ok(normalized);
+    return ok({ listingType: normalized });
   }
   return err({ kind: "invalid_listing_type", input: raw });
 }
-var FORMAT_PREFERENCES = ["gltf", "fbx", "usd", "obj", "ue", "any"];
+var FORMAT_PREFERENCES = [
+  "gltf",
+  "fbx",
+  "usd",
+  "obj",
+  "texture",
+  "blender",
+  "ue",
+  "any"
+];
 function parseFormatPreference(raw) {
   if (raw === void 0 || raw.trim() === "") {
     return ok("gltf");
@@ -5208,6 +5244,8 @@ function parseFormatPreference(raw) {
   const normalized = raw.trim().toLowerCase();
   if (normalized === "glb" || normalized === "gltf2") return ok("gltf");
   if (normalized === "usdz") return ok("usd");
+  if (normalized === "blend") return ok("blender");
+  if (normalized === "textures" || normalized === "texture-set" || normalized === "pbr") return ok("texture");
   if (normalized === "unreal" || normalized === "unreal-engine" || normalized === "uasset") return ok("ue");
   if (FORMAT_PREFERENCES.includes(normalized)) {
     return ok(normalized);
@@ -5597,8 +5635,24 @@ function buildListingDetailPath(uid) {
 function buildAssetFormatsPath(uid) {
   return `/i/listings/${encodeURIComponent(uid.toString())}/asset-formats`;
 }
-function buildListingStatePath(uid) {
-  return `/i/listings/${encodeURIComponent(uid.toString())}/state`;
+function buildListingsStatesPath(uid) {
+  const params = new URLSearchParams();
+  params.set("listing_ids", uid.toString());
+  return `/i/users/me/listings-states?${params.toString()}`;
+}
+function buildLibrarySearchPath(query) {
+  const params = new URLSearchParams();
+  params.set("sort_by", query.sortBy && query.sortBy.trim().length > 0 ? query.sortBy.trim() : "-createdAt");
+  if (query.query && query.query.trim().length > 0) {
+    params.set("q", query.query.trim());
+  }
+  if (query.cursor && query.cursor.trim().length > 0) {
+    params.set("cursor", query.cursor.trim());
+  }
+  if (query.limit > 0) {
+    params.set("count", String(query.limit));
+  }
+  return `/i/library/search?${params.toString()}`;
 }
 function buildAddToLibraryPath(uid) {
   return `/i/listings/${encodeURIComponent(uid.toString())}/add-to-library`;
@@ -5691,6 +5745,8 @@ function normalizeFormatCode(code, label, fileName) {
   if (combined.includes("fbx")) return "fbx";
   if (combined.includes("usd") || combined.includes(".usdz")) return "usd";
   if (combined.includes("obj")) return "obj";
+  if (combined.includes("blender") || combined.includes(".blend")) return "blender";
+  if (combined.includes("texture-set") || combined.includes("texture set") || combined.includes("textures")) return "texture";
   if (combined.includes("unreal") || combined.includes("uasset")) return "ue";
   return "any";
 }
@@ -5723,7 +5779,8 @@ function pickThumbnailUrl(raw) {
 }
 function extractSellerName(raw) {
   const user = asRecord(raw.user);
-  return asString(user?.sellerName) ?? asString(user?.displayName) ?? asString(user?.username) ?? asString(asRecord(raw.seller)?.name) ?? asString(raw.sellerName) ?? "Unknown Seller";
+  const publisher = asRecord(raw.publisher);
+  return asString(user?.sellerName) ?? asString(user?.displayName) ?? asString(user?.username) ?? asString(publisher?.sellerName) ?? asString(publisher?.displayName) ?? asString(publisher?.name) ?? asString(asRecord(raw.seller)?.name) ?? asString(raw.sellerName) ?? "Unknown Seller";
 }
 function extractCategories(raw) {
   const result = [];
@@ -5808,15 +5865,19 @@ function parseAssetFormatsPayload(payload) {
       if (!fileUid) continue;
       const fileName = asString(fileRec.name) ?? asString(fileRec.filename) ?? `${formatCode}_${fileUid}`;
       const sizeBytes = asNumber(fileRec.size) ?? asNumber(fileRec.fileSize);
+      const sizeMB = sizeBytes !== void 0 ? Math.round(sizeBytes / (1024 * 1024) * 100) / 100 : void 0;
       const tierSource = `${asString(fileRec.quality) ?? ""} ${asString(fileRec.tier) ?? ""} ${fileName} ${formatLabel}`;
+      const downloadKind = formatCode.toLowerCase() === "unreal-engine" ? "ue_manifest" : "direct_file";
       files.push({
         fileUid,
         fileName,
         sizeBytes,
+        sizeMB,
         formatCode,
         formatLabel,
         normalizedFormat: normalizeFormatCode(formatCode, formatLabel, fileName),
-        tier: inferQualityTier(tierSource)
+        tier: inferQualityTier(tierSource),
+        downloadKind
       });
     }
   }
@@ -5867,6 +5928,18 @@ function extractCursorFromUrl(rawUrl) {
     return void 0;
   }
 }
+function extractOwnershipFromState(uid, statePayload) {
+  if (Array.isArray(statePayload)) {
+    for (const entry of statePayload) {
+      const rec = asRecord(entry);
+      if (!rec) continue;
+      if (asString(rec.uid) === uid && rec.acquired === true) return true;
+    }
+    return false;
+  }
+  const stateRec = asRecord(statePayload);
+  return stateRec?.acquired === true || stateRec?.inLibrary === true;
+}
 function parseListingDetail(payload, formatsPayload, statePayload) {
   const rec = asRecord(payload);
   if (!rec) {
@@ -5882,8 +5955,7 @@ function parseListingDetail(payload, formatsPayload, statePayload) {
   }
   const licenses = extractLicenses(rec);
   const pricing = extractPriceSummary(rec, licenses);
-  const stateRec = asRecord(statePayload);
-  const isOwned = rec.acquired === true || rec.isAcquired === true || rec.inLibrary === true || stateRec?.acquired === true || stateRec?.inLibrary === true || Boolean(asRecord(rec.userAccess)?.acquired);
+  const isOwned = rec.acquired === true || rec.isAcquired === true || rec.inLibrary === true || extractOwnershipFromState(rawUid, statePayload) || Boolean(asRecord(rec.userAccess)?.acquired);
   const rawFormats = formatsPayload !== void 0 ? formatsPayload : rec.assetFormats;
   const parsedFormats = rawFormats !== void 0 ? parseAssetFormatsPayload(rawFormats) : ok([]);
   const files = parsedFormats.ok ? parsedFormats.value : [];
@@ -5909,10 +5981,61 @@ function parseListingDetail(payload, formatsPayload, statePayload) {
     vertexCount: asNumber(rec.vertexCount) ?? asNumber(technicalSpecs?.vertexCount)
   });
 }
-function parseDownloadInfo(payload, endpoint) {
+function parseLibraryResponse(payload) {
+  const root = asRecord(payload);
+  if (!root) {
+    return err({ kind: "parse_error", endpoint: "/i/library/search", message: "Library response is not a JSON object." });
+  }
+  const items = [];
+  for (const entry of asArray(root.results)) {
+    const rec = asRecord(entry);
+    if (!rec) continue;
+    const listing = asRecord(rec.listing) ?? rec;
+    const rawUid = asString(listing.uid) ?? asString(rec.uid);
+    if (!rawUid) continue;
+    const uid = ListingUid.parse(rawUid);
+    if (!uid.ok) continue;
+    const availableFormats = [];
+    for (const fmt of asArray(listing.assetFormats)) {
+      const fmtRec = asRecord(fmt);
+      const code = asString(asRecord(fmtRec?.assetFormatType)?.code) ?? asString(fmtRec?.code);
+      if (code && !availableFormats.includes(code)) {
+        availableFormats.push(code);
+      }
+    }
+    items.push({
+      uid: uid.value,
+      title: asString(listing.title) ?? asString(listing.name) ?? rawUid,
+      seller: extractSellerName(listing),
+      listingType: asString(listing.listingType) ?? asString(listing.listing_type) ?? "unknown",
+      acquiredAt: asString(rec.createdAt),
+      availableFormats,
+      thumbnailUrl: pickThumbnailUrl(listing),
+      listingUrl: buildPublicListingUrl(rawUid)
+    });
+  }
+  const cursors = asRecord(root.cursors);
+  const nextCursor = asString(cursors?.next) ?? extractCursorFromUrl(asString(root.next));
+  return ok({ items, nextCursor });
+}
+function parseDownloadInfo(payload, endpoint, uidHint = "", fileNameHint = "") {
   const rec = asRecord(payload);
   if (!rec) {
     return err({ kind: "parse_error", endpoint, message: "download-info response is not a JSON object." });
+  }
+  for (const item of asArray(rec.downloadInfo)) {
+    const itemRec = asRecord(item);
+    if (!itemRec) continue;
+    const assetFormat = asString(itemRec.assetFormat) ?? "";
+    const hasChunkDist = asArray(itemRec.distributionPointBaseUrls).length > 0;
+    if (hasChunkDist || assetFormat.includes("unreal-engine")) {
+      return err({
+        kind: "ue_manifest_unsupported",
+        uid: uidHint,
+        fileName: fileNameHint,
+        message: `File "${fileNameHint || endpoint}" uses Epic's chunked Unreal Engine manifest format (distributionPointBaseUrls), which requires Epic Games Launcher or the Unreal Engine Fab plugin rather than direct archive download. Run fab_inspect to pick a direct archive format such as gltf, fbx, obj, usd, blender, or texture.`
+      });
+    }
   }
   const candidates = [];
   const direct = asString(rec.downloadUrl) ?? asString(rec.url);
@@ -7063,6 +7186,23 @@ var FabGateway = class {
       return parseSearchResponse(json.value);
     });
   }
+  async searchLibrary(query) {
+    return this.#serialize(async () => {
+      const session = await this.#ensureBackgroundSession();
+      if (!session.ok) return session;
+      await this.#paceRequests();
+      const path = buildLibrarySearchPath(query);
+      const resp = await session.value.fetchInPage(path, {
+        timeoutMs: this.#config.requestTimeoutMs
+      });
+      if (!resp.ok) return resp;
+      const failure = detectHttpFailure(path, resp.value);
+      if (failure) return err(failure);
+      const json = parseJsonBody(path, resp.value.bodyText);
+      if (!json.ok) return json;
+      return parseLibraryResponse(json.value);
+    });
+  }
   async getAssetDetail(uid) {
     return this.#serialize(async () => {
       const session = await this.#ensureBackgroundSession();
@@ -7089,7 +7229,7 @@ var FabGateway = class {
       }
       let stateJson;
       await this.#paceRequests();
-      const statePath = buildListingStatePath(uid);
+      const statePath = buildListingsStatesPath(uid);
       const stateResp = await session.value.fetchInPage(statePath, {
         timeoutMs: this.#config.requestTimeoutMs
       });
@@ -7141,7 +7281,7 @@ var FabGateway = class {
       return ok(void 0);
     });
   }
-  async resolveDownloadUrl(uid, formatCode, fileUid) {
+  async resolveDownloadUrl(uid, formatCode, fileUid, fileName = "") {
     return this.#serialize(async () => {
       const session = await this.#ensureBackgroundSession();
       if (!session.ok) return session;
@@ -7155,7 +7295,7 @@ var FabGateway = class {
       if (failure) return err(failure);
       const json = parseJsonBody(path, resp.value.bodyText);
       if (!json.ok) return json;
-      return parseDownloadInfo(json.value, path);
+      return parseDownloadInfo(json.value, path, uid.toString(), fileName);
     });
   }
   async downloadThumbnail(thumbnailUrl, targetPath) {
@@ -7233,12 +7373,14 @@ function evaluateEntitlement(detail) {
   };
 }
 var FORMAT_FALLBACK_ORDER = {
-  gltf: ["gltf", "fbx", "usd", "obj", "ue", "any"],
-  fbx: ["fbx", "gltf", "usd", "obj", "ue", "any"],
-  usd: ["usd", "gltf", "fbx", "obj", "ue", "any"],
-  obj: ["obj", "fbx", "gltf", "usd", "ue", "any"],
-  ue: ["ue", "gltf", "fbx", "usd", "obj", "any"],
-  any: ["gltf", "fbx", "usd", "obj", "ue", "any"]
+  gltf: ["gltf", "fbx", "usd", "obj", "texture", "blender", "any", "ue"],
+  fbx: ["fbx", "gltf", "usd", "obj", "texture", "blender", "any", "ue"],
+  usd: ["usd", "gltf", "fbx", "obj", "texture", "blender", "any", "ue"],
+  obj: ["obj", "fbx", "gltf", "usd", "texture", "blender", "any", "ue"],
+  texture: ["texture", "gltf", "fbx", "any", "usd", "obj", "blender", "ue"],
+  blender: ["blender", "gltf", "fbx", "usd", "obj", "texture", "any", "ue"],
+  ue: ["ue", "gltf", "fbx", "usd", "obj", "texture", "blender", "any"],
+  any: ["gltf", "fbx", "texture", "usd", "obj", "blender", "any", "ue"]
 };
 var TIER_PREFERENCE_ORDER = {
   low: ["low", "medium", "any", "high", "raw"],
@@ -7247,10 +7389,23 @@ var TIER_PREFERENCE_ORDER = {
   raw: ["raw", "high", "medium", "any", "low"],
   any: ["medium", "high", "low", "any", "raw"]
 };
-function selectAssetFile(uid, files, preferredFormat, preferredTier, strictFormat) {
+function selectAssetFile(uid, files, preferredFormat, preferredTier, strictFormat, explicitFileUid) {
   const downloadable = files.filter(
     (file) => file.formatCode.toLowerCase() !== "uefn" && !file.fileName.startsWith("/")
   );
+  if (explicitFileUid) {
+    const exact = downloadable.find((file) => file.fileUid === explicitFileUid);
+    if (!exact) {
+      return err({
+        kind: "format_unavailable",
+        uid,
+        requestedFormat: preferredFormat,
+        availableFormats: downloadable.map((f) => `${f.fileUid}:${f.fileName}`),
+        message: `File UID "${explicitFileUid}" was not found on listing ${uid}. Run fab_inspect to list valid fileUid entries.`
+      });
+    }
+    return ok(exact);
+  }
   if (downloadable.length === 0) {
     return err({
       kind: "format_unavailable",
@@ -7260,9 +7415,11 @@ function selectAssetFile(uid, files, preferredFormat, preferredTier, strictForma
       message: `Listing ${uid} has no directly downloadable file entries.`
     });
   }
+  const directFiles = downloadable.filter((file) => file.downloadKind === "direct_file");
+  const candidateBase = preferredFormat === "ue" || directFiles.length === 0 ? downloadable : directFiles;
   const formatOrder = FORMAT_FALLBACK_ORDER[preferredFormat];
   const tierOrder = TIER_PREFERENCE_ORDER[preferredTier];
-  const matchingFormat = preferredFormat === "any" ? downloadable : downloadable.filter((file) => file.normalizedFormat === preferredFormat);
+  const matchingFormat = preferredFormat === "any" ? candidateBase : candidateBase.filter((file) => file.normalizedFormat === preferredFormat);
   if (strictFormat && preferredFormat !== "any" && matchingFormat.length === 0) {
     const available = [...new Set(downloadable.map((f) => `${f.formatCode}(${f.normalizedFormat})`))];
     return err({
@@ -7273,7 +7430,7 @@ function selectAssetFile(uid, files, preferredFormat, preferredTier, strictForma
       message: `Listing ${uid} does not provide format "${preferredFormat}". Available: ${available.join(", ")}.`
     });
   }
-  const pool = matchingFormat.length > 0 ? matchingFormat : downloadable;
+  const pool = matchingFormat.length > 0 ? matchingFormat : candidateBase;
   const ranked = [...pool].sort((a, b) => {
     const fmtDiff = formatOrder.indexOf(a.normalizedFormat) - formatOrder.indexOf(b.normalizedFormat);
     if (fmtDiff !== 0) return fmtDiff;
@@ -7299,12 +7456,13 @@ function sanitizeSegment(raw) {
   const cleaned = raw.trim().replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "").replace(/\.{2,}/g, ".");
   return cleaned.length > 0 ? cleaned.slice(0, 80) : "asset";
 }
-function buildCacheSlotDir(cacheDir, uid, formatCode, tier) {
+function buildCacheSlotDir(cacheDir, uid, formatCode, tier, fileUid) {
+  const suffix = fileUid ? `_${sanitizeSegment(fileUid).slice(0, 8)}` : "";
   return join4(
     cacheDir,
     "assets",
     sanitizeSegment(uid),
-    `${sanitizeSegment(formatCode)}_${sanitizeSegment(tier)}`
+    `${sanitizeSegment(formatCode)}_${sanitizeSegment(tier)}${suffix}`
   );
 }
 function filterCachedAssets(records, filter) {
@@ -7575,14 +7733,17 @@ var CacheStore = class {
       });
     }
   }
-  slotDir(uid, formatCode, tier) {
-    return buildCacheSlotDir(this.#cacheDir, uid, formatCode, tier);
+  slotDir(uid, formatCode, tier, fileUid) {
+    return buildCacheSlotDir(this.#cacheDir, uid, formatCode, tier, fileUid);
   }
-  findCached(uid, preferredFormat, preferredTier) {
+  findCached(uid, preferredFormat, preferredTier, explicitFileUid) {
     const index = this.#readIndex();
     if (!index.ok) return index;
     const candidates = index.value.filter((rec) => rec.uid === uid && existsSync3(rec.assetDir));
     if (candidates.length === 0) return ok(void 0);
+    if (explicitFileUid) {
+      return ok(candidates.find((rec) => rec.fileUid === explicitFileUid));
+    }
     const exact = candidates.find(
       (rec) => (preferredFormat === "any" || rec.normalizedFormat === preferredFormat) && (preferredTier === "any" || rec.tier === preferredTier)
     );
@@ -7629,7 +7790,7 @@ var CacheStore = class {
     if (!current.ok) return current;
     const updated = [
       ...current.value.filter(
-        (rec) => !(rec.uid === record.uid && rec.formatCode === record.formatCode && rec.tier === record.tier)
+        (rec) => !(rec.uid === record.uid && (record.fileUid ? rec.fileUid === record.fileUid : rec.formatCode === record.formatCode && rec.tier === record.tier))
       ),
       record
     ];
@@ -7701,15 +7862,18 @@ var AssetService = class {
   async search(raw) {
     const seller = parseSellerFilter(raw.seller);
     if (!seller.ok) return seller;
-    const listingType = parseListingType(raw.listingType);
+    const listingType = parseListingTypeWithAlias(raw.listingType);
     if (!listingType.ok) return listingType;
     const limit = Math.min(Math.max(raw.limit ?? 12, 1), 24);
     const categories = (raw.categories ?? []).map((c) => c.trim()).filter((c) => c.length > 0);
+    if (listingType.value.impliedCategory && !categories.includes(listingType.value.impliedCategory)) {
+      categories.push(listingType.value.impliedCategory);
+    }
     const tags = (raw.tags ?? []).map((t) => t.trim()).filter((t) => t.length > 0);
     const page = await this.#gateway.search({
       query: raw.query,
       seller: seller.value,
-      listingType: listingType.value,
+      listingType: listingType.value.listingType,
       categories,
       tags,
       freeOnly: raw.freeOnly ?? true,
@@ -7749,6 +7913,41 @@ var AssetService = class {
       countHint: page.value.countHint
     });
   }
+  async searchLibrary(raw = {}) {
+    const limit = Math.min(Math.max(raw.limit ?? 20, 1), 50);
+    const page = await this.#gateway.searchLibrary({
+      query: raw.query,
+      limit,
+      cursor: raw.cursor,
+      sortBy: raw.sortBy
+    });
+    if (!page.ok) return page;
+    const items = [];
+    for (const item of page.value.items.slice(0, limit)) {
+      let localThumbnailPath;
+      if (raw.fetchThumbnails && item.thumbnailUrl) {
+        const dest = thumbnailFilePath(
+          this.#config.thumbnailDir.toString(),
+          item.uid.toString(),
+          item.thumbnailUrl
+        );
+        const saved = await this.#gateway.downloadThumbnail(item.thumbnailUrl, dest);
+        if (saved.ok) localThumbnailPath = saved.value;
+      }
+      items.push({
+        uid: item.uid.toString(),
+        title: item.title,
+        seller: item.seller,
+        listingType: item.listingType,
+        acquiredAt: item.acquiredAt,
+        availableFormats: item.availableFormats,
+        thumbnailUrl: item.thumbnailUrl,
+        localThumbnailPath,
+        listingUrl: item.listingUrl
+      });
+    }
+    return ok({ items, nextCursor: page.value.nextCursor });
+  }
   async inspect(rawUid, fetchThumbnail = true) {
     const uid = ListingUid.parse(rawUid);
     if (!uid.ok) return uid;
@@ -7775,6 +7974,12 @@ var AssetService = class {
   async download(raw) {
     const uid = ListingUid.parse(raw.uid);
     if (!uid.ok) return uid;
+    let explicitFileUid;
+    if (raw.fileUid !== void 0 && raw.fileUid.trim().length > 0) {
+      const parsedFile = FileUid.parse(raw.fileUid);
+      if (!parsedFile.ok) return parsedFile;
+      explicitFileUid = parsedFile.value;
+    }
     const preferredFormat = parseFormatPreference(raw.format);
     if (!preferredFormat.ok) return preferredFormat;
     const preferredTier = parseQualityTier(raw.tier);
@@ -7789,7 +7994,8 @@ var AssetService = class {
       const cached = this.#cache.findCached(
         uid.value.toString(),
         preferredFormat.value,
-        preferredTier.value
+        preferredTier.value,
+        explicitFileUid?.toString()
       );
       if (!cached.ok) return cached;
       if (cached.value) {
@@ -7842,13 +8048,15 @@ var AssetService = class {
       files,
       preferredFormat.value,
       preferredTier.value,
-      raw.strictFormat ?? false
+      raw.strictFormat ?? false,
+      explicitFileUid?.toString()
     );
     if (!chosen.ok) return chosen;
     const signedUrl = await this.#gateway.resolveDownloadUrl(
       uid.value,
       chosen.value.formatCode,
-      chosen.value.fileUid
+      chosen.value.fileUid,
+      chosen.value.fileName
     );
     if (!signedUrl.ok) return signedUrl;
     const staging = this.#cache.createStagingDir(uid.value.toString());
@@ -7880,10 +8088,12 @@ var AssetService = class {
       const finalSlotDir = this.#cache.slotDir(
         uid.value.toString(),
         chosen.value.formatCode,
-        chosen.value.tier
+        chosen.value.tier,
+        chosen.value.fileUid
       );
       const record = {
         uid: uid.value.toString(),
+        fileUid: chosen.value.fileUid,
         title: detail.value.title,
         seller: detail.value.seller,
         formatCode: chosen.value.formatCode,
@@ -7976,6 +8186,12 @@ function formatAppError(error) {
         message: error.message,
         action: `Retry with format="any" or one of: ${error.availableFormats.join(", ") || "none"}.`
       };
+    case "ue_manifest_unsupported":
+      return {
+        code: "UE_MANIFEST_UNSUPPORTED",
+        message: error.message,
+        action: "Call fab_inspect and choose a direct_file format (gltf, fbx, obj, usd, blender, or texture) or use Epic Games Launcher for chunked UE manifests."
+      };
     case "browser_unavailable":
       return {
         code: "BROWSER_UNAVAILABLE",
@@ -7992,6 +8208,8 @@ function formatAppError(error) {
       return { code: "IO_ERROR", message: error.message };
     case "invalid_listing_uid":
       return { code: "INVALID_INPUT", message: `Invalid Fab listing UID or URL: "${error.input}".` };
+    case "invalid_file_uid":
+      return { code: "INVALID_INPUT", message: `Invalid Fab file UID: "${error.input}".` };
     case "invalid_seller":
       return { code: "INVALID_INPUT", message: `Invalid seller filter: "${error.input}".` };
     case "invalid_listing_type":
@@ -8033,9 +8251,14 @@ Commands:
     --limit <n>                           Max items (1-24, default 12)
     --cursor <cursor>                     Pagination cursor
     --thumbnails                          Cache preview thumbnails locally
-  inspect <uid|url> [--no-thumbnail]      Inspect listing details and downloadable formats
+  library [query] [options]               List or search assets owned in your Fab.com Library
+    --limit <n>                           Max items (1-50, default 20)
+    --cursor <cursor>                     Pagination cursor
+    --thumbnails                          Cache preview thumbnails locally
+  inspect <uid|url> [--no-thumbnail]      Inspect listing details and downloadable files
   download <uid|url> [options]            Download free/owned asset to cache (and optional folder)
-    --format <gltf|fbx|usd|obj|ue|any>    Preferred format (default: gltf)
+    --file-uid <uid>                      Download an exact fileUid shown by inspect
+    --format <gltf|fbx|usd|obj|texture|blender|ue|any>  Preferred format (default: gltf)
     --tier <low|medium|high|raw|any>      Preferred quality tier (default: medium)
     --strict-format                       Fail if preferred format is unavailable
     --out <dir>                           Copy downloaded asset into this directory
@@ -8211,6 +8434,25 @@ async function main() {
 `);
       return;
     }
+    if (command === "library") {
+      const limitStr = flagOne(flags, "limit");
+      const res = await service.searchLibrary({
+        query: positional.join(" ") || void 0,
+        limit: limitStr ? Number.parseInt(limitStr, 10) : void 0,
+        cursor: flagOne(flags, "cursor"),
+        sortBy: flagOne(flags, "sort"),
+        fetchThumbnails: flagBool(flags, "thumbnails")
+      });
+      if (!res.ok) {
+        process.stderr.write(`${JSON.stringify({ ok: false, error: formatAppError(res.error) }, null, 2)}
+`);
+        process.exitCode = 1;
+        return;
+      }
+      process.stdout.write(`${JSON.stringify({ ok: true, ...res.value }, null, 2)}
+`);
+      return;
+    }
     if (command === "inspect") {
       const uid = positional[0];
       if (!uid) {
@@ -8238,6 +8480,7 @@ async function main() {
       }
       const res = await service.download({
         uid,
+        fileUid: flagOne(flags, "file-uid"),
         format: flagOne(flags, "format"),
         tier: flagOne(flags, "tier"),
         strictFormat: flagBool(flags, "strict-format"),

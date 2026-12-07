@@ -25,9 +25,14 @@ Commands:
     --limit <n>                           Max items (1-24, default 12)
     --cursor <cursor>                     Pagination cursor
     --thumbnails                          Cache preview thumbnails locally
-  inspect <uid|url> [--no-thumbnail]      Inspect listing details and downloadable formats
+  library [query] [options]               List or search assets owned in your Fab.com Library
+    --limit <n>                           Max items (1-50, default 20)
+    --cursor <cursor>                     Pagination cursor
+    --thumbnails                          Cache preview thumbnails locally
+  inspect <uid|url> [--no-thumbnail]      Inspect listing details and downloadable files
   download <uid|url> [options]            Download free/owned asset to cache (and optional folder)
-    --format <gltf|fbx|usd|obj|ue|any>    Preferred format (default: gltf)
+    --file-uid <uid>                      Download an exact fileUid shown by inspect
+    --format <gltf|fbx|usd|obj|texture|blender|ue|any>  Preferred format (default: gltf)
     --tier <low|medium|high|raw|any>      Preferred quality tier (default: medium)
     --strict-format                       Fail if preferred format is unavailable
     --out <dir>                           Copy downloaded asset into this directory
@@ -203,6 +208,24 @@ async function main(): Promise<void> {
       return;
     }
 
+    if (command === 'library') {
+      const limitStr = flagOne(flags, 'limit');
+      const res = await service.searchLibrary({
+        query: positional.join(' ') || undefined,
+        limit: limitStr ? Number.parseInt(limitStr, 10) : undefined,
+        cursor: flagOne(flags, 'cursor'),
+        sortBy: flagOne(flags, 'sort'),
+        fetchThumbnails: flagBool(flags, 'thumbnails'),
+      });
+      if (!res.ok) {
+        process.stderr.write(`${JSON.stringify({ ok: false, error: formatAppError(res.error) }, null, 2)}\n`);
+        process.exitCode = 1;
+        return;
+      }
+      process.stdout.write(`${JSON.stringify({ ok: true, ...res.value }, null, 2)}\n`);
+      return;
+    }
+
     if (command === 'inspect') {
       const uid = positional[0];
       if (!uid) {
@@ -229,6 +252,7 @@ async function main(): Promise<void> {
       }
       const res = await service.download({
         uid,
+        fileUid: flagOne(flags, 'file-uid'),
         format: flagOne(flags, 'format'),
         tier: flagOne(flags, 'tier'),
         strictFormat: flagBool(flags, 'strict-format'),

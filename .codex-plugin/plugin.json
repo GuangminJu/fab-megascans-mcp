@@ -22,7 +22,7 @@
   "interface": {
     "displayName": "Fab & Quixel Megascans",
     "shortDescription": "One-time browser login to search and download Megascans & Fab 3D assets",
-    "longDescription": "Gives AI coding agents six MCP tools to search Quixel Megascans and Fab.com, download preview thumbnails for visual selection, and fetch free or owned glTF/FBX/USD 3D models into a shared local cache using your own Chrome/Edge login session.",
+    "longDescription": "Gives AI coding agents seven MCP tools to search Quixel Megascans, Fab.com, and your owned Fab Library, download preview thumbnails for visual selection, and fetch free or owned glTF/FBX/USD/OBJ/Blender/texture assets into a shared local cache using your own browser login.",
     "developerName": "Mellos",
     "category": "Developer Tools",
     "capabilities": [

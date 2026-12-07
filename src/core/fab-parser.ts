@@ -5,6 +5,9 @@ import type {
   AssetSummary,
   AuthState,
   FabError,
+  FileDownloadKind,
+  LibraryItem,
+  LibraryPage,
   SearchPage,
 } from '../domain/fab-types.js';
 import { err, ok, type Result } from '../domain/result.js';
@@ -131,6 +134,8 @@ export function normalizeFormatCode(code: string, label: string, fileName: strin
   if (combined.includes('fbx')) return 'fbx';
   if (combined.includes('usd') || combined.includes('.usdz')) return 'usd';
   if (combined.includes('obj')) return 'obj';
+  if (combined.includes('blender') || combined.includes('.blend')) return 'blender';
+  if (combined.includes('texture-set') || combined.includes('texture set') || combined.includes('textures')) return 'texture';
   if (combined.includes('unreal') || combined.includes('uasset')) return 'ue';
   return 'any';
 }
@@ -172,10 +177,14 @@ function pickThumbnailUrl(raw: JsonRecord): string | undefined {
 
 function extractSellerName(raw: JsonRecord): string {
   const user = asRecord(raw.user);
+  const publisher = asRecord(raw.publisher);
   return (
     asString(user?.sellerName) ??
     asString(user?.displayName) ??
     asString(user?.username) ??
+    asString(publisher?.sellerName) ??
+    asString(publisher?.displayName) ??
+    asString(publisher?.name) ??
     asString(asRecord(raw.seller)?.name) ??
     asString(raw.sellerName) ??
     'Unknown Seller'
@@ -294,16 +303,22 @@ export function parseAssetFormatsPayload(payload: unknown): Result<AssetFileOpti
         asString(fileRec.filename) ??
         `${formatCode}_${fileUid}`;
       const sizeBytes = asNumber(fileRec.size) ?? asNumber(fileRec.fileSize);
+      const sizeMB =
+        sizeBytes !== undefined ? Math.round((sizeBytes / (1024 * 1024)) * 100) / 100 : undefined;
       const tierSource = `${asString(fileRec.quality) ?? ''} ${asString(fileRec.tier) ?? ''} ${fileName} ${formatLabel}`;
+      const downloadKind: FileDownloadKind =
+        formatCode.toLowerCase() === 'unreal-engine' ? 'ue_manifest' : 'direct_file';
 
       files.push({
         fileUid,
         fileName,
         sizeBytes,
+        sizeMB,
         formatCode,
         formatLabel,
         normalizedFormat: normalizeFormatCode(formatCode, formatLabel, fileName),
         tier: inferQualityTier(tierSource),
+        downloadKind,
       });
     }
   }
@@ -364,6 +379,19 @@ function extractCursorFromUrl(rawUrl: string | undefined): string | undefined {
   }
 }
 
+function extractOwnershipFromState(uid: string, statePayload: unknown): boolean {
+  if (Array.isArray(statePayload)) {
+    for (const entry of statePayload) {
+      const rec = asRecord(entry);
+      if (!rec) continue;
+      if (asString(rec.uid) === uid && rec.acquired === true) return true;
+    }
+    return false;
+  }
+  const stateRec = asRecord(statePayload);
+  return stateRec?.acquired === true || stateRec?.inLibrary === true;
+}
+
 export function parseListingDetail(
   payload: unknown,
   formatsPayload?: unknown,
@@ -386,13 +414,11 @@ export function parseListingDetail(
   const licenses = extractLicenses(rec);
   const pricing = extractPriceSummary(rec, licenses);
 
-  const stateRec = asRecord(statePayload);
   const isOwned =
     rec.acquired === true ||
     rec.isAcquired === true ||
     rec.inLibrary === true ||
-    stateRec?.acquired === true ||
-    stateRec?.inLibrary === true ||
+    extractOwnershipFromState(rawUid, statePayload) ||
     Boolean(asRecord(rec.userAccess)?.acquired);
 
   const rawFormats = formatsPayload !== undefined ? formatsPayload : rec.assetFormats;
@@ -423,10 +449,72 @@ export function parseListingDetail(
   });
 }
 
-export function parseDownloadInfo(payload: unknown, endpoint: string): Result<SignedDownloadUrl, FabError> {
+export function parseLibraryResponse(payload: unknown): Result<LibraryPage, FabError> {
+  const root = asRecord(payload);
+  if (!root) {
+    return err({ kind: 'parse_error', endpoint: '/i/library/search', message: 'Library response is not a JSON object.' });
+  }
+
+  const items: LibraryItem[] = [];
+  for (const entry of asArray(root.results)) {
+    const rec = asRecord(entry);
+    if (!rec) continue;
+    const listing = asRecord(rec.listing) ?? rec;
+    const rawUid = asString(listing.uid) ?? asString(rec.uid);
+    if (!rawUid) continue;
+    const uid = ListingUid.parse(rawUid);
+    if (!uid.ok) continue;
+
+    const availableFormats: string[] = [];
+    for (const fmt of asArray(listing.assetFormats)) {
+      const fmtRec = asRecord(fmt);
+      const code = asString(asRecord(fmtRec?.assetFormatType)?.code) ?? asString(fmtRec?.code);
+      if (code && !availableFormats.includes(code)) {
+        availableFormats.push(code);
+      }
+    }
+
+    items.push({
+      uid: uid.value,
+      title: asString(listing.title) ?? asString(listing.name) ?? rawUid,
+      seller: extractSellerName(listing),
+      listingType: asString(listing.listingType) ?? asString(listing.listing_type) ?? 'unknown',
+      acquiredAt: asString(rec.createdAt),
+      availableFormats,
+      thumbnailUrl: pickThumbnailUrl(listing),
+      listingUrl: buildPublicListingUrl(rawUid),
+    });
+  }
+
+  const cursors = asRecord(root.cursors);
+  const nextCursor = asString(cursors?.next) ?? extractCursorFromUrl(asString(root.next));
+  return ok({ items, nextCursor });
+}
+
+export function parseDownloadInfo(
+  payload: unknown,
+  endpoint: string,
+  uidHint = '',
+  fileNameHint = '',
+): Result<SignedDownloadUrl, FabError> {
   const rec = asRecord(payload);
   if (!rec) {
     return err({ kind: 'parse_error', endpoint, message: 'download-info response is not a JSON object.' });
+  }
+
+  for (const item of asArray(rec.downloadInfo)) {
+    const itemRec = asRecord(item);
+    if (!itemRec) continue;
+    const assetFormat = asString(itemRec.assetFormat) ?? '';
+    const hasChunkDist = asArray(itemRec.distributionPointBaseUrls).length > 0;
+    if (hasChunkDist || assetFormat.includes('unreal-engine')) {
+      return err({
+        kind: 'ue_manifest_unsupported',
+        uid: uidHint,
+        fileName: fileNameHint,
+        message: `File "${fileNameHint || endpoint}" uses Epic's chunked Unreal Engine manifest format (distributionPointBaseUrls), which requires Epic Games Launcher or the Unreal Engine Fab plugin rather than direct archive download. Run fab_inspect to pick a direct archive format such as gltf, fbx, obj, usd, blender, or texture.`,
+      });
+    }
   }
 
   const candidates: string[] = [];

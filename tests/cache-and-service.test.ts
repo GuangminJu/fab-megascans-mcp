@@ -122,10 +122,10 @@ describe('AssetService end-to-end transaction', () => {
           },
         ]),
       }),
-      [`/i/listings/${uid}/state`]: () => ({
+      [`/i/users/me/listings-states?listing_ids=${uid}`]: () => ({
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({ acquired: false }),
+        bodyText: JSON.stringify([{ uid, acquired: false }]),
       }),
       [`/i/listings/${uid}/add-to-library`]: (opts) => {
         expect(opts?.method).toBe('POST');
@@ -220,10 +220,10 @@ describe('AssetService end-to-end transaction', () => {
           licenses: [{ offerId: 'offer-paid', slug: 'standard', priceTier: { price: 49.99 } }],
         }),
       }),
-      [`/i/listings/${uid}/state`]: () => ({
+      [`/i/users/me/listings-states?listing_ids=${uid}`]: () => ({
         status: 200,
         contentType: 'application/json',
-        bodyText: JSON.stringify({ acquired: false }),
+        bodyText: JSON.stringify([{ uid, acquired: false }]),
       }),
     });
 
