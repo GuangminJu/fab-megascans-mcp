@@ -29,7 +29,7 @@ if (!parsedConfig.ok) {
 }
 
 // Auto-register Chrome/Edge Native Messaging host pointing to the sibling dist/native-host.mjs
-// so the companion browser extension can sync anytime without calling fab_login first.
+// for direct 1-click session sync from the companion browser extension.
 const siblingNativeHost = join(dirname(fileURLToPath(import.meta.url)), 'native-host.mjs');
 if (existsSync(siblingNativeHost) && process.env.FAB_SKIP_NATIVE_HOST_REGISTER !== '1') {
   registerNativeMessagingHost({

@@ -108,7 +108,7 @@ async function refreshState() {
   }
 
   if (!transportMode) {
-    setMsg('请运行一次 node install.mjs all（或 node dist/cli.mjs register-extension）注册直连，无需每次调用 fab_login。');
+    setMsg('请先运行一次 node install.mjs all（或 node dist/cli.mjs register-extension）注册本机宿主。');
     actionBtn.textContent = '重新检测本机连接';
     actionBtn.style.display = 'block';
     actionBtn.onclick = () => void refreshState();
@@ -118,7 +118,7 @@ async function refreshState() {
   syncBtn.disabled = false;
   setMsg(
     transportMode === 'native'
-      ? '随时点上方按钮即可一键同步，无需先让 AI 调用 fab_login。'
+      ? '已就绪，点击上方按钮即可一键同步 Fab.com 登录态。'
       : '已检测到本机配对端口，点上方按钮完成同步。',
   );
 }

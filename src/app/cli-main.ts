@@ -12,8 +12,8 @@ const USAGE = `fab-megascans — Quixel Megascans & Fab.com asset fetcher
 
 Commands:
   status                                  Check Fab.com browser login status
-  register-extension [--native-host <js>] Register Chrome/Edge Native Messaging host so the extension
-                                          can sync anytime with 1 click (no fab_login needed)
+  register-extension [--native-host <js>] Register Chrome/Edge Native Messaging host for 1-click
+                                          session sync from the companion extension
   login [options]                         Save Fab.com login session locally
     --extension                           Wait for 1 click in the bundled Chrome/Edge extension (default)
     --from-browser                        Sync ONLY fab.com cookies via chrome://inspect/#remote-debugging

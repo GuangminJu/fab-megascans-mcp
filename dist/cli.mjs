@@ -8302,13 +8302,13 @@ function formatAppError(error) {
       return {
         code: "AUTH_REQUIRED",
         message: error.message,
-        action: "Call fab_login (or run `fab-megascans login`) to sign into Fab.com in your browser."
+        action: 'Click "Sync Fab Session" in the Fab & Megascans MCP browser extension (or run `fab-megascans login`).'
       };
     case "verification_required":
       return {
         code: "VERIFICATION_REQUIRED",
         message: error.message,
-        action: "Call fab_login so the user can complete Cloudflare / human verification interactively in the visible browser window."
+        action: 'Open https://www.fab.com/ in Chrome/Edge to complete verification, then click "Sync Fab Session" in the browser extension.'
       };
     case "rate_limited":
       return {
@@ -8378,8 +8378,8 @@ var USAGE = `fab-megascans \u2014 Quixel Megascans & Fab.com asset fetcher
 
 Commands:
   status                                  Check Fab.com browser login status
-  register-extension [--native-host <js>] Register Chrome/Edge Native Messaging host so the extension
-                                          can sync anytime with 1 click (no fab_login needed)
+  register-extension [--native-host <js>] Register Chrome/Edge Native Messaging host for 1-click
+                                          session sync from the companion extension
   login [options]                         Save Fab.com login session locally
     --extension                           Wait for 1 click in the bundled Chrome/Edge extension (default)
     --from-browser                        Sync ONLY fab.com cookies via chrome://inspect/#remote-debugging

@@ -303,7 +303,7 @@ async function main() {
 
   registerExtensionNativeHost(nativeHostRuntimeDir);
 
-  console.log('\nNext step (1-click direct sync — no fab_login needed):');
+  console.log('\nNext step (1-click sync from your existing Chrome/Edge):');
   console.log(`  1. Load unpacked extension from: ${join(nativeHostRuntimeDir, 'extension')}`);
   console.log('     (Open chrome://extensions or edge://extensions -> Developer mode -> Load unpacked)');
   console.log('  2. Click the extension icon anytime -> "Sync Fab Session" (1 click, done!)');

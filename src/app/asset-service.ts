@@ -525,13 +525,13 @@ export function formatAppError(error: AppError): { readonly code: string; readon
       return {
         code: 'AUTH_REQUIRED',
         message: error.message,
-        action: 'Call fab_login (or run `fab-megascans login`) to sign into Fab.com in your browser.',
+        action: 'Click "Sync Fab Session" in the Fab & Megascans MCP browser extension (or run `fab-megascans login`).',
       };
     case 'verification_required':
       return {
         code: 'VERIFICATION_REQUIRED',
         message: error.message,
-        action: 'Call fab_login so the user can complete Cloudflare / human verification interactively in the visible browser window.',
+        action: 'Open https://www.fab.com/ in Chrome/Edge to complete verification, then click "Sync Fab Session" in the browser extension.',
       };
     case 'rate_limited':
       return {

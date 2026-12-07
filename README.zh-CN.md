@@ -82,18 +82,18 @@ node install.mjs agy
 }
 ```
 
-### 一次登录（点 1 下扩展直连同步，无需先调用 `fab_login`）
+### 一次登录（浏览器扩展一键同步）
 
-不需要重新输入 Epic 密码、不需要先让 AI 调 `fab_login`、也零后台常驻端口——插件安装或启动时会自动注册 Chrome/Edge Native Messaging 原生宿主：
+直接复用你日常已经登录好 `fab.com` 的浏览器，插件安装或启动时会自动注册 Chrome/Edge Native Messaging 原生宿主（零后台常驻、不占端口）：
 
 1. **装一次仓库自带的极简浏览器扩展**（支持 Chrome / Edge / Brave / Arc）：
    - 地址栏打开 `chrome://extensions`（Edge 打开 `edge://extensions`）
    - 打开右上角 **开发者模式** → 点 **加载已解压的扩展程序** → 选择仓库里的 [`extension/`](extension/) 目录。
    - *(无后台常驻脚本、不注入任何网页，仅申请 `fab.com` Cookie 与本机 Native Messaging 权限。)*
-2. **随时点 1 下完成同步**：
+2. **点 1 下完成同步**：
    - 点一下浏览器右上角的 **Fab & Megascans MCP** 扩展图标 → 点 **「一键同步登录态」**。
    - 浏览器会直接拉起本机 `dist/native-host.mjs` 完成仅 `fab.com` Cookie 的写入与验真，并立刻退出。
-3. 完成！会话会持久化保存在本机隔离 Profile，**Claude Code / Codex / AGY 三端共用**；未来哪天会话自然过期，只需再点一下扩展按钮即可刷新。
+3. 完成！会话会持久化保存在本机隔离 Profile，**Claude Code / Codex / AGY 三端共用**；未来会话自然过期时，再点一下扩展按钮刷新即可。
 
 > **其他方式**：
 > - `node dist/cli.mjs register-extension`（手动重新注册 Chrome/Edge Native Messaging 宿主）

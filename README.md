@@ -86,18 +86,18 @@ Clone the repository and add this to your MCP config:
 }
 ```
 
-### One-Time Login (1-Click Direct Extension Sync — No `fab_login` Needed)
+### One-Time Login (1-Click Browser Extension)
 
-No need to re-enter your Epic Games password, fight fresh-profile CAPTCHAs, or run a command before clicking — the plugin automatically registers a Chrome/Edge Native Messaging host pointing to `dist/native-host.mjs` (zero background daemon, zero open ports):
+Reuse the `fab.com` session you are already signed into — the plugin registers a Chrome/Edge Native Messaging host (`dist/native-host.mjs`) automatically on install/startup (zero background daemon, zero open ports):
 
 1. **Install the tiny bundled extension once** (Chrome / Edge / Brave / Arc):
    - Open `chrome://extensions` (or `edge://extensions`)
    - Enable **Developer mode** → click **Load unpacked** → select the [`extension/`](extension/) folder in this repo.
    - *(Zero background workers, zero content scripts — only `cookies` + `nativeMessaging` for `fab.com`.)*
-2. **Click 1 button anytime**:
+2. **Click 1 button**:
    - Click the **Fab & Megascans MCP Connect** toolbar icon → click **Sync Fab Session**.
-   - Chrome/Edge launches `dist/native-host.mjs` directly, syncs ONLY your `fab.com` cookies, verifies your session, and exits cleanly.
-3. Done! Your session persists in an isolated local profile for weeks across Claude Code, Codex, and Antigravity. If it ever expires later, just click the extension button once again.
+   - Chrome/Edge launches `dist/native-host.mjs`, syncs ONLY your `fab.com` cookies, verifies your session, and exits immediately.
+3. Done! Your session persists in an isolated local profile across Claude Code, Codex, and Antigravity. If it ever expires later, click the extension button once again to refresh.
 
 > **Alternative methods (no extension needed)**:
 > - `node dist/cli.mjs register-extension` (manually re-register the Native Messaging host)
