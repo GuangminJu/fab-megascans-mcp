@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
@@ -258,27 +258,124 @@ class RawCdpConnection {
   }
 }
 
-function waitForDevToolsEndpoint(child: ChildProcess, timeoutMs: number): Promise<string> {
+export function readProfileDevToolsWsUrl(profileDir: string, minMtimeMs = 0): string | null {
+  try {
+    const portFile = join(profileDir, 'DevToolsActivePort');
+    if (!existsSync(portFile)) return null;
+    if (minMtimeMs > 0 && statSync(portFile).mtimeMs < minMtimeMs) return null;
+    const parsed = parseDevToolsActivePort(readFileSync(portFile, 'utf8'));
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function waitForProfileLockClear(profileDir: string, maxWaitMs = 2_000): Promise<boolean> {
+  const lockPath = join(profileDir, 'lockfile');
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    if (!existsSync(lockPath)) return true;
+    try {
+      rmSync(lockPath, { force: true });
+      return true;
+    } catch {
+      // Lockfile is still held by a shutting-down browser process.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return !existsSync(lockPath);
+}
+
+async function closeStaleProfileBrowserIfPresent(profileDir: string): Promise<void> {
+  const wsUrl = readProfileDevToolsWsUrl(profileDir, 0);
+  if (wsUrl) {
+    let conn: RawCdpConnection | null = null;
+    try {
+      conn = await RawCdpConnection.connect(wsUrl, 1_200);
+      await conn.send('Browser.close', {}, 1_500);
+      conn.close();
+      await waitForProfileLockClear(profileDir, 1_200);
+    } catch {
+      try {
+        conn?.close();
+      } catch {
+        // Ignore stale endpoint cleanup failure.
+      }
+    }
+  }
+  try {
+    rmSync(join(profileDir, 'DevToolsActivePort'), { force: true });
+  } catch {
+    // Ignore stale DevToolsActivePort cleanup error.
+  }
+}
+
+export function waitForDevToolsEndpoint(
+  child: ChildProcess,
+  profileDir: string,
+  timeoutMs: number,
+  launchStartedMs: number,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     let stderrBuffer = '';
-    const timer = setTimeout(() => {
+    let settled = false;
+    let exitGraceTimer: NodeJS.Timeout | null = null;
+
+    const finishResolve = (wsUrl: string) => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      reject(new Error(`Timed out waiting for Chrome/Edge DevTools startup (${timeoutMs}ms).`));
+      resolve(wsUrl);
+    };
+
+    const finishReject = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+
+    const timer = setTimeout(() => {
+      finishReject(new Error(`Timed out waiting for Chrome/Edge DevTools startup (${timeoutMs}ms).`));
     }, timeoutMs);
+
+    const pollTimer = setInterval(() => {
+      const wsUrl = readProfileDevToolsWsUrl(profileDir, launchStartedMs);
+      if (wsUrl) finishResolve(wsUrl);
+    }, 100);
 
     const onStderr = (chunk: Buffer) => {
       stderrBuffer += chunk.toString('utf8');
       const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderrBuffer);
       if (match?.[1]) {
-        cleanup();
-        resolve(match[1]);
+        finishResolve(match[1]);
       }
     };
 
     const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
-      cleanup();
+      const wsUrl = readProfileDevToolsWsUrl(profileDir, launchStartedMs);
+      if (wsUrl) {
+        finishResolve(wsUrl);
+        return;
+      }
+
+      // Windows Microsoft Edge stub launchers exit 0 early while the real process writes DevToolsActivePort.
+      if (code === 0 && signal === null) {
+        if (!exitGraceTimer) {
+          exitGraceTimer = setTimeout(() => {
+            const tail = stderrBuffer.trim().slice(-400);
+            finishReject(
+              new Error(
+                `Browser exited before DevTools became ready (code=0, signal=null). ${tail}`,
+              ),
+            );
+          }, Math.min(timeoutMs, 10_000));
+        }
+        return;
+      }
+
       const tail = stderrBuffer.trim().slice(-400);
-      reject(
+      finishReject(
         new Error(
           `Browser exited before DevTools became ready (code=${String(code)}, signal=${String(signal)}). ${tail}`,
         ),
@@ -286,12 +383,13 @@ function waitForDevToolsEndpoint(child: ChildProcess, timeoutMs: number): Promis
     };
 
     const onError = (error: Error) => {
-      cleanup();
-      reject(error);
+      finishReject(error);
     };
 
     const cleanup = () => {
       clearTimeout(timer);
+      clearInterval(pollTimer);
+      if (exitGraceTimer) clearTimeout(exitGraceTimer);
       child.stderr?.off('data', onStderr);
       child.off('exit', onExit);
       child.off('error', onError);
@@ -307,14 +405,27 @@ export class CdpBrowserSession implements BrowserSession {
   readonly #child: ChildProcess;
   readonly #conn: RawCdpConnection;
   readonly #pageSessionId: string;
+  readonly #profileDir: string;
   #exited = false;
+  #launcherDetached = false;
 
-  private constructor(child: ChildProcess, conn: RawCdpConnection, pageSessionId: string) {
+  private constructor(
+    child: ChildProcess,
+    conn: RawCdpConnection,
+    pageSessionId: string,
+    profileDir: string,
+  ) {
     this.#child = child;
     this.#conn = conn;
     this.#pageSessionId = pageSessionId;
-    child.once('exit', () => {
+    this.#profileDir = profileDir;
+    this.#exited = child.exitCode !== null || child.signalCode !== null;
+    this.#launcherDetached = child.exitCode === 0 && child.signalCode === null;
+    child.once('exit', (code, signal) => {
       this.#exited = true;
+      if (code === 0 && signal === null) {
+        this.#launcherDetached = true;
+      }
     });
   }
 
@@ -328,6 +439,9 @@ export class CdpBrowserSession implements BrowserSession {
       });
     }
 
+    await closeStaleProfileBrowserIfPresent(options.profileDir);
+    const launchStartedMs = Date.now() - 1_500;
+
     const args = [
       '--remote-debugging-port=0',
       `--user-data-dir=${options.profileDir}`,
@@ -338,6 +452,10 @@ export class CdpBrowserSession implements BrowserSession {
       '--disable-background-networking',
       '--window-size=1280,900',
     ];
+
+    if (process.platform === 'win32' && /msedge(\.exe)?$/i.test(options.executablePath)) {
+      args.push('--edge-skip-compat-layer-relaunch');
+    }
 
     if (!options.visible) {
       args.push('--headless=new');
@@ -351,10 +469,16 @@ export class CdpBrowserSession implements BrowserSession {
     });
 
     const startupTimeoutMs = options.startupTimeoutMs ?? 20_000;
+    let conn: RawCdpConnection | null = null;
 
     try {
-      const browserWsUrl = await waitForDevToolsEndpoint(child, startupTimeoutMs);
-      const conn = await RawCdpConnection.connect(browserWsUrl, startupTimeoutMs);
+      const browserWsUrl = await waitForDevToolsEndpoint(
+        child,
+        options.profileDir,
+        startupTimeoutMs,
+        launchStartedMs,
+      );
+      conn = await RawCdpConnection.connect(browserWsUrl, startupTimeoutMs);
 
       const targetsResp = await conn.send<{
         targetInfos?: Array<{ targetId: string; type: string; url: string }>;
@@ -380,8 +504,20 @@ export class CdpBrowserSession implements BrowserSession {
       await conn.send('Runtime.enable', {}, 10_000, attached.sessionId);
       await conn.send('Network.enable', {}, 10_000, attached.sessionId);
 
-      return ok(new CdpBrowserSession(child, conn, attached.sessionId));
+      return ok(new CdpBrowserSession(child, conn, attached.sessionId, options.profileDir));
     } catch (error) {
+      if (conn?.isOpen()) {
+        try {
+          await conn.send('Browser.close', {}, 1_500);
+        } catch {
+          // Best-effort graceful browser shutdown on half-open launch error.
+        }
+        try {
+          conn.close();
+        } catch {
+          // Ignore close error.
+        }
+      }
       try {
         child.kill();
       } catch {
@@ -395,7 +531,7 @@ export class CdpBrowserSession implements BrowserSession {
   }
 
   isAlive(): boolean {
-    return !this.#exited && this.#conn.isOpen();
+    return (!this.#exited || this.#launcherDetached) && this.#conn.isOpen();
   }
 
   async navigate(url: string, timeoutMs: number): Promise<Result<void, FabError>> {
@@ -604,6 +740,15 @@ export class CdpBrowserSession implements BrowserSession {
           resolve();
         });
       });
+    }
+
+    if (this.#launcherDetached && this.#profileDir) {
+      await waitForProfileLockClear(this.#profileDir, 2_000);
+      try {
+        rmSync(join(this.#profileDir, 'DevToolsActivePort'), { force: true });
+      } catch {
+        // Ignore cleanup failure.
+      }
     }
   }
 }

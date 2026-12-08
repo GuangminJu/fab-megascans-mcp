@@ -19501,7 +19501,7 @@ function findBrowserExecutable(explicitPath, platform = process.platform, env = 
 
 // src/infra/cdp-client.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync2, mkdirSync, readFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join as join3 } from "node:path";
 
@@ -19685,36 +19685,116 @@ var RawCdpConnection = class _RawCdpConnection {
     }
   }
 };
-function waitForDevToolsEndpoint(child, timeoutMs) {
+function readProfileDevToolsWsUrl(profileDir, minMtimeMs = 0) {
+  try {
+    const portFile = join3(profileDir, "DevToolsActivePort");
+    if (!existsSync2(portFile)) return null;
+    if (minMtimeMs > 0 && statSync(portFile).mtimeMs < minMtimeMs) return null;
+    const parsed = parseDevToolsActivePort(readFileSync(portFile, "utf8"));
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+async function waitForProfileLockClear(profileDir, maxWaitMs = 2e3) {
+  const lockPath = join3(profileDir, "lockfile");
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    if (!existsSync2(lockPath)) return true;
+    try {
+      rmSync(lockPath, { force: true });
+      return true;
+    } catch {
+    }
+    await new Promise((resolve4) => setTimeout(resolve4, 100));
+  }
+  return !existsSync2(lockPath);
+}
+async function closeStaleProfileBrowserIfPresent(profileDir) {
+  const wsUrl = readProfileDevToolsWsUrl(profileDir, 0);
+  if (wsUrl) {
+    let conn = null;
+    try {
+      conn = await RawCdpConnection.connect(wsUrl, 1200);
+      await conn.send("Browser.close", {}, 1500);
+      conn.close();
+      await waitForProfileLockClear(profileDir, 1200);
+    } catch {
+      try {
+        conn?.close();
+      } catch {
+      }
+    }
+  }
+  try {
+    rmSync(join3(profileDir, "DevToolsActivePort"), { force: true });
+  } catch {
+  }
+}
+function waitForDevToolsEndpoint(child, profileDir, timeoutMs, launchStartedMs) {
   return new Promise((resolve4, reject) => {
     let stderrBuffer = "";
-    const timer = setTimeout(() => {
+    let settled = false;
+    let exitGraceTimer = null;
+    const finishResolve = (wsUrl) => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      reject(new Error(`Timed out waiting for Chrome/Edge DevTools startup (${timeoutMs}ms).`));
+      resolve4(wsUrl);
+    };
+    const finishReject = (error2) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error2);
+    };
+    const timer = setTimeout(() => {
+      finishReject(new Error(`Timed out waiting for Chrome/Edge DevTools startup (${timeoutMs}ms).`));
     }, timeoutMs);
+    const pollTimer = setInterval(() => {
+      const wsUrl = readProfileDevToolsWsUrl(profileDir, launchStartedMs);
+      if (wsUrl) finishResolve(wsUrl);
+    }, 100);
     const onStderr = (chunk) => {
       stderrBuffer += chunk.toString("utf8");
       const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderrBuffer);
       if (match?.[1]) {
-        cleanup();
-        resolve4(match[1]);
+        finishResolve(match[1]);
       }
     };
     const onExit = (code, signal) => {
-      cleanup();
+      const wsUrl = readProfileDevToolsWsUrl(profileDir, launchStartedMs);
+      if (wsUrl) {
+        finishResolve(wsUrl);
+        return;
+      }
+      if (code === 0 && signal === null) {
+        if (!exitGraceTimer) {
+          exitGraceTimer = setTimeout(() => {
+            const tail2 = stderrBuffer.trim().slice(-400);
+            finishReject(
+              new Error(
+                `Browser exited before DevTools became ready (code=0, signal=null). ${tail2}`
+              )
+            );
+          }, Math.min(timeoutMs, 1e4));
+        }
+        return;
+      }
       const tail = stderrBuffer.trim().slice(-400);
-      reject(
+      finishReject(
         new Error(
           `Browser exited before DevTools became ready (code=${String(code)}, signal=${String(signal)}). ${tail}`
         )
       );
     };
     const onError = (error2) => {
-      cleanup();
-      reject(error2);
+      finishReject(error2);
     };
     const cleanup = () => {
       clearTimeout(timer);
+      clearInterval(pollTimer);
+      if (exitGraceTimer) clearTimeout(exitGraceTimer);
       child.stderr?.off("data", onStderr);
       child.off("exit", onExit);
       child.off("error", onError);
@@ -19728,13 +19808,21 @@ var CdpBrowserSession = class _CdpBrowserSession {
   #child;
   #conn;
   #pageSessionId;
+  #profileDir;
   #exited = false;
-  constructor(child, conn, pageSessionId) {
+  #launcherDetached = false;
+  constructor(child, conn, pageSessionId, profileDir) {
     this.#child = child;
     this.#conn = conn;
     this.#pageSessionId = pageSessionId;
-    child.once("exit", () => {
+    this.#profileDir = profileDir;
+    this.#exited = child.exitCode !== null || child.signalCode !== null;
+    this.#launcherDetached = child.exitCode === 0 && child.signalCode === null;
+    child.once("exit", (code, signal) => {
       this.#exited = true;
+      if (code === 0 && signal === null) {
+        this.#launcherDetached = true;
+      }
     });
   }
   static async launch(options2) {
@@ -19746,6 +19834,8 @@ var CdpBrowserSession = class _CdpBrowserSession {
         message: `Failed to create browser profile directory: ${error2 instanceof Error ? error2.message : String(error2)}`
       });
     }
+    await closeStaleProfileBrowserIfPresent(options2.profileDir);
+    const launchStartedMs = Date.now() - 1500;
     const args = [
       "--remote-debugging-port=0",
       `--user-data-dir=${options2.profileDir}`,
@@ -19756,6 +19846,9 @@ var CdpBrowserSession = class _CdpBrowserSession {
       "--disable-background-networking",
       "--window-size=1280,900"
     ];
+    if (process.platform === "win32" && /msedge(\.exe)?$/i.test(options2.executablePath)) {
+      args.push("--edge-skip-compat-layer-relaunch");
+    }
     if (!options2.visible) {
       args.push("--headless=new");
     }
@@ -19765,9 +19858,15 @@ var CdpBrowserSession = class _CdpBrowserSession {
       windowsHide: !options2.visible
     });
     const startupTimeoutMs = options2.startupTimeoutMs ?? 2e4;
+    let conn = null;
     try {
-      const browserWsUrl = await waitForDevToolsEndpoint(child, startupTimeoutMs);
-      const conn = await RawCdpConnection.connect(browserWsUrl, startupTimeoutMs);
+      const browserWsUrl = await waitForDevToolsEndpoint(
+        child,
+        options2.profileDir,
+        startupTimeoutMs,
+        launchStartedMs
+      );
+      conn = await RawCdpConnection.connect(browserWsUrl, startupTimeoutMs);
       const targetsResp = await conn.send("Target.getTargets", {}, 1e4);
       let pageTargetId = targetsResp.targetInfos?.find((t) => t.type === "page")?.targetId;
       if (!pageTargetId) {
@@ -19786,8 +19885,18 @@ var CdpBrowserSession = class _CdpBrowserSession {
       await conn.send("Page.enable", {}, 1e4, attached.sessionId);
       await conn.send("Runtime.enable", {}, 1e4, attached.sessionId);
       await conn.send("Network.enable", {}, 1e4, attached.sessionId);
-      return ok(new _CdpBrowserSession(child, conn, attached.sessionId));
+      return ok(new _CdpBrowserSession(child, conn, attached.sessionId, options2.profileDir));
     } catch (error2) {
+      if (conn?.isOpen()) {
+        try {
+          await conn.send("Browser.close", {}, 1500);
+        } catch {
+        }
+        try {
+          conn.close();
+        } catch {
+        }
+      }
       try {
         child.kill();
       } catch {
@@ -19799,7 +19908,7 @@ var CdpBrowserSession = class _CdpBrowserSession {
     }
   }
   isAlive() {
-    return !this.#exited && this.#conn.isOpen();
+    return (!this.#exited || this.#launcherDetached) && this.#conn.isOpen();
   }
   async navigate(url, timeoutMs) {
     if (!this.isAlive()) {
@@ -19978,6 +20087,13 @@ var CdpBrowserSession = class _CdpBrowserSession {
           resolve4();
         });
       });
+    }
+    if (this.#launcherDetached && this.#profileDir) {
+      await waitForProfileLockClear(this.#profileDir, 2e3);
+      try {
+        rmSync(join3(this.#profileDir, "DevToolsActivePort"), { force: true });
+      } catch {
+      }
     }
   }
 };
@@ -20848,7 +20964,7 @@ exec '${escapedNode}' '${escapedScript}'
 }
 
 // src/app/asset-service.ts
-import { rmSync as rmSync3 } from "node:fs";
+import { rmSync as rmSync4 } from "node:fs";
 import { extname, join as join7 } from "node:path";
 
 // src/core/asset-selector.ts
@@ -20992,7 +21108,7 @@ function filterCachedAssets(records, filter) {
 // src/infra/archive-downloader.ts
 var import_yauzl = __toESM(require_yauzl(), 1);
 import { createHash } from "node:crypto";
-import { createWriteStream, mkdirSync as mkdirSync4, openSync, readSync, closeSync, renameSync as renameSync2, rmSync } from "node:fs";
+import { createWriteStream, mkdirSync as mkdirSync4, openSync, readSync, closeSync, renameSync as renameSync2, rmSync as rmSync2 } from "node:fs";
 import { dirname as dirname2, relative, resolve as resolve3, sep } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -21061,7 +21177,7 @@ var DefaultArchiveDownloader = class {
       const out = createWriteStream(partPath);
       await pipeline(nodeReadable, out);
       if (sizeBytes === 0) {
-        rmSync(partPath, { force: true });
+        rmSync2(partPath, { force: true });
         return err({
           kind: "network_error",
           message: `CDN download from ${url.host()} produced an empty file.`
@@ -21075,7 +21191,7 @@ var DefaultArchiveDownloader = class {
         suggestedFileName: parseContentDispositionFilename(response.headers.get("content-disposition"))
       });
     } catch (error2) {
-      rmSync(partPath, { force: true });
+      rmSync2(partPath, { force: true });
       return err({
         kind: "network_error",
         message: `Download from ${url.host()} failed: ${error2 instanceof Error ? error2.message : String(error2)}`
@@ -21182,7 +21298,7 @@ import {
   mkdirSync as mkdirSync5,
   readFileSync as readFileSync2,
   renameSync as renameSync3,
-  rmSync as rmSync2,
+  rmSync as rmSync3,
   writeFileSync as writeFileSync3
 } from "node:fs";
 import { dirname as dirname3, join as join6 } from "node:path";
@@ -21281,7 +21397,7 @@ var CacheStore = class {
       }
       renameSync3(stagingDir, finalDir);
       if (movedOld) {
-        rmSync2(backupDir, { recursive: true, force: true });
+        rmSync3(backupDir, { recursive: true, force: true });
       }
     } catch (error2) {
       if (movedOld && existsSync3(backupDir) && !existsSync3(finalDir)) {
@@ -21580,19 +21696,19 @@ var AssetService = class {
         this.#config.requestTimeoutMs
       );
       if (!downloaded.ok) {
-        rmSync3(stagingDir, { recursive: true, force: true });
+        rmSync4(stagingDir, { recursive: true, force: true });
         return downloaded;
       }
       const filesDir = join7(stagingDir, "files");
       const extracted = await this.#downloader.extractIfZip(downloaded.value.path, filesDir);
       if (!extracted.ok) {
-        rmSync3(stagingDir, { recursive: true, force: true });
+        rmSync4(stagingDir, { recursive: true, force: true });
         return extracted;
       }
       const wasZip = extracted.value.length > 0;
       const keepArchive = raw.keepArchive ?? !wasZip;
       if (wasZip && !keepArchive) {
-        rmSync3(downloaded.value.path, { force: true });
+        rmSync4(downloaded.value.path, { force: true });
       }
       const finalSlotDir = this.#cache.slotDir(
         uid.value.toString(),
@@ -21619,7 +21735,7 @@ var AssetService = class {
       };
       const committed = this.#cache.commitPrepared(stagingDir, record2);
       if (!committed.ok) {
-        rmSync3(stagingDir, { recursive: true, force: true });
+        rmSync4(stagingDir, { recursive: true, force: true });
         return committed;
       }
       let copiedToDir;
@@ -21635,7 +21751,7 @@ var AssetService = class {
         copiedToDir
       });
     } catch (error2) {
-      rmSync3(stagingDir, { recursive: true, force: true });
+      rmSync4(stagingDir, { recursive: true, force: true });
       return err({
         kind: "io_error",
         message: `Unexpected error during asset staging: ${error2 instanceof Error ? error2.message : String(error2)}`

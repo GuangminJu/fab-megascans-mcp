@@ -4748,7 +4748,7 @@ function findBrowserExecutable(explicitPath, platform = process.platform, env = 
 
 // src/infra/cdp-client.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync2, mkdirSync, readFileSync } from "node:fs";
+import { existsSync as existsSync2, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join as join3 } from "node:path";
 
@@ -4932,36 +4932,116 @@ var RawCdpConnection = class _RawCdpConnection {
     }
   }
 };
-function waitForDevToolsEndpoint(child, timeoutMs) {
+function readProfileDevToolsWsUrl(profileDir, minMtimeMs = 0) {
+  try {
+    const portFile = join3(profileDir, "DevToolsActivePort");
+    if (!existsSync2(portFile)) return null;
+    if (minMtimeMs > 0 && statSync(portFile).mtimeMs < minMtimeMs) return null;
+    const parsed = parseDevToolsActivePort(readFileSync(portFile, "utf8"));
+    return parsed.ok ? parsed.value : null;
+  } catch {
+    return null;
+  }
+}
+async function waitForProfileLockClear(profileDir, maxWaitMs = 2e3) {
+  const lockPath = join3(profileDir, "lockfile");
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    if (!existsSync2(lockPath)) return true;
+    try {
+      rmSync(lockPath, { force: true });
+      return true;
+    } catch {
+    }
+    await new Promise((resolve2) => setTimeout(resolve2, 100));
+  }
+  return !existsSync2(lockPath);
+}
+async function closeStaleProfileBrowserIfPresent(profileDir) {
+  const wsUrl = readProfileDevToolsWsUrl(profileDir, 0);
+  if (wsUrl) {
+    let conn = null;
+    try {
+      conn = await RawCdpConnection.connect(wsUrl, 1200);
+      await conn.send("Browser.close", {}, 1500);
+      conn.close();
+      await waitForProfileLockClear(profileDir, 1200);
+    } catch {
+      try {
+        conn?.close();
+      } catch {
+      }
+    }
+  }
+  try {
+    rmSync(join3(profileDir, "DevToolsActivePort"), { force: true });
+  } catch {
+  }
+}
+function waitForDevToolsEndpoint(child, profileDir, timeoutMs, launchStartedMs) {
   return new Promise((resolve2, reject) => {
     let stderrBuffer = "";
-    const timer = setTimeout(() => {
+    let settled = false;
+    let exitGraceTimer = null;
+    const finishResolve = (wsUrl) => {
+      if (settled) return;
+      settled = true;
       cleanup();
-      reject(new Error(`Timed out waiting for Chrome/Edge DevTools startup (${timeoutMs}ms).`));
+      resolve2(wsUrl);
+    };
+    const finishReject = (error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      finishReject(new Error(`Timed out waiting for Chrome/Edge DevTools startup (${timeoutMs}ms).`));
     }, timeoutMs);
+    const pollTimer = setInterval(() => {
+      const wsUrl = readProfileDevToolsWsUrl(profileDir, launchStartedMs);
+      if (wsUrl) finishResolve(wsUrl);
+    }, 100);
     const onStderr = (chunk) => {
       stderrBuffer += chunk.toString("utf8");
       const match = /DevTools listening on (ws:\/\/[^\s]+)/.exec(stderrBuffer);
       if (match?.[1]) {
-        cleanup();
-        resolve2(match[1]);
+        finishResolve(match[1]);
       }
     };
     const onExit = (code, signal) => {
-      cleanup();
+      const wsUrl = readProfileDevToolsWsUrl(profileDir, launchStartedMs);
+      if (wsUrl) {
+        finishResolve(wsUrl);
+        return;
+      }
+      if (code === 0 && signal === null) {
+        if (!exitGraceTimer) {
+          exitGraceTimer = setTimeout(() => {
+            const tail2 = stderrBuffer.trim().slice(-400);
+            finishReject(
+              new Error(
+                `Browser exited before DevTools became ready (code=0, signal=null). ${tail2}`
+              )
+            );
+          }, Math.min(timeoutMs, 1e4));
+        }
+        return;
+      }
       const tail = stderrBuffer.trim().slice(-400);
-      reject(
+      finishReject(
         new Error(
           `Browser exited before DevTools became ready (code=${String(code)}, signal=${String(signal)}). ${tail}`
         )
       );
     };
     const onError = (error) => {
-      cleanup();
-      reject(error);
+      finishReject(error);
     };
     const cleanup = () => {
       clearTimeout(timer);
+      clearInterval(pollTimer);
+      if (exitGraceTimer) clearTimeout(exitGraceTimer);
       child.stderr?.off("data", onStderr);
       child.off("exit", onExit);
       child.off("error", onError);
@@ -4975,13 +5055,21 @@ var CdpBrowserSession = class _CdpBrowserSession {
   #child;
   #conn;
   #pageSessionId;
+  #profileDir;
   #exited = false;
-  constructor(child, conn, pageSessionId) {
+  #launcherDetached = false;
+  constructor(child, conn, pageSessionId, profileDir) {
     this.#child = child;
     this.#conn = conn;
     this.#pageSessionId = pageSessionId;
-    child.once("exit", () => {
+    this.#profileDir = profileDir;
+    this.#exited = child.exitCode !== null || child.signalCode !== null;
+    this.#launcherDetached = child.exitCode === 0 && child.signalCode === null;
+    child.once("exit", (code, signal) => {
       this.#exited = true;
+      if (code === 0 && signal === null) {
+        this.#launcherDetached = true;
+      }
     });
   }
   static async launch(options) {
@@ -4993,6 +5081,8 @@ var CdpBrowserSession = class _CdpBrowserSession {
         message: `Failed to create browser profile directory: ${error instanceof Error ? error.message : String(error)}`
       });
     }
+    await closeStaleProfileBrowserIfPresent(options.profileDir);
+    const launchStartedMs = Date.now() - 1500;
     const args = [
       "--remote-debugging-port=0",
       `--user-data-dir=${options.profileDir}`,
@@ -5003,6 +5093,9 @@ var CdpBrowserSession = class _CdpBrowserSession {
       "--disable-background-networking",
       "--window-size=1280,900"
     ];
+    if (process.platform === "win32" && /msedge(\.exe)?$/i.test(options.executablePath)) {
+      args.push("--edge-skip-compat-layer-relaunch");
+    }
     if (!options.visible) {
       args.push("--headless=new");
     }
@@ -5012,9 +5105,15 @@ var CdpBrowserSession = class _CdpBrowserSession {
       windowsHide: !options.visible
     });
     const startupTimeoutMs = options.startupTimeoutMs ?? 2e4;
+    let conn = null;
     try {
-      const browserWsUrl = await waitForDevToolsEndpoint(child, startupTimeoutMs);
-      const conn = await RawCdpConnection.connect(browserWsUrl, startupTimeoutMs);
+      const browserWsUrl = await waitForDevToolsEndpoint(
+        child,
+        options.profileDir,
+        startupTimeoutMs,
+        launchStartedMs
+      );
+      conn = await RawCdpConnection.connect(browserWsUrl, startupTimeoutMs);
       const targetsResp = await conn.send("Target.getTargets", {}, 1e4);
       let pageTargetId = targetsResp.targetInfos?.find((t) => t.type === "page")?.targetId;
       if (!pageTargetId) {
@@ -5033,8 +5132,18 @@ var CdpBrowserSession = class _CdpBrowserSession {
       await conn.send("Page.enable", {}, 1e4, attached.sessionId);
       await conn.send("Runtime.enable", {}, 1e4, attached.sessionId);
       await conn.send("Network.enable", {}, 1e4, attached.sessionId);
-      return ok(new _CdpBrowserSession(child, conn, attached.sessionId));
+      return ok(new _CdpBrowserSession(child, conn, attached.sessionId, options.profileDir));
     } catch (error) {
+      if (conn?.isOpen()) {
+        try {
+          await conn.send("Browser.close", {}, 1500);
+        } catch {
+        }
+        try {
+          conn.close();
+        } catch {
+        }
+      }
       try {
         child.kill();
       } catch {
@@ -5046,7 +5155,7 @@ var CdpBrowserSession = class _CdpBrowserSession {
     }
   }
   isAlive() {
-    return !this.#exited && this.#conn.isOpen();
+    return (!this.#exited || this.#launcherDetached) && this.#conn.isOpen();
   }
   async navigate(url, timeoutMs) {
     if (!this.isAlive()) {
@@ -5225,6 +5334,13 @@ var CdpBrowserSession = class _CdpBrowserSession {
           resolve2();
         });
       });
+    }
+    if (this.#launcherDetached && this.#profileDir) {
+      await waitForProfileLockClear(this.#profileDir, 2e3);
+      try {
+        rmSync(join3(this.#profileDir, "DevToolsActivePort"), { force: true });
+      } catch {
+      }
     }
   }
 };
